@@ -11,6 +11,10 @@
       line: "dtoverlay=pciex1-compat-pi5,mmio-hi"
     - regexp: '^dtparam=uart0'
       line: "dtparam=uart0=on"
+    - regexp: '^dtoverlay=disable-wifi'
+      line: "dtoverlay=disable-wifi"
+    - regexp: '^dtoverlay=disable-bt'
+      line: "dtoverlay=disable-bt"
 
 - name: Ensure serial port is available for GPS.
   ansible.builtin.replace:
@@ -21,8 +25,35 @@
   with_items:
     - "console=serial0,115200"
 
+# Trade a little idle power for steadier timing: keep the PCIe link to the
+# i226 out of ASPM low-power states.
+- name: Ensure kernel parameters for timing stability are set.
+  ansible.builtin.replace:
+    path: /boot/firmware/cmdline.txt
+    regexp: '^(?!.*(?<!\S){{ item | regex_escape }}(?!\S))(.+)$'
+    replace: '\1 {{ item }}'
+  register: modify_cmdline_params
+  with_items:
+    - "pcie_aspm.policy=performance"
+
+# Pi OS ships 60-ondemand-governor.rules, which overrides the kernel's default
+# governor at boot, so the performance governor has to be set by a later rule.
+- name: Keep the CPU at full clock speed.
+  ansible.builtin.copy:
+    dest: /etc/udev/rules.d/61-performance-governor.rules
+    content: |
+      KERNEL=="cpu*", SUBSYSTEM=="cpu", ATTR{cpufreq/scaling_governor}="performance"
+    mode: "0644"
+  register: cpu_governor_rule
+
+- name: Apply the CPU governor rule now.
+  ansible.builtin.shell: udevadm control --reload && udevadm trigger --subsystem-match=cpu --action=add --settle
+  changed_when: true
+  when: cpu_governor_rule is changed
+
 - name: Reboot if boot config was changed.
   ansible.builtin.reboot:
   when: >
     modify_boot_config is changed
     or modify_cmdline_txt is changed
+    or modify_cmdline_params is changed
