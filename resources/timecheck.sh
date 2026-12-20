@@ -336,7 +336,7 @@ else
   if have ethtool; then
     TS_OUT=$(ethtool -T "$IFACE" 2>/dev/null)
     raw "$TS_OUT"
-    PHC_IDX=$(printf '%s\n' "$TS_OUT" | awk '/PTP Hardware Clock:/{print $4}')
+    PHC_IDX=$(printf '%s\n' "$TS_OUT" | awk '/PTP Hardware Clock:|Hardware timestamp provider index:/{print $NF}')  # 2nd form: newer ethtool
     if [ -n "$PHC_IDX" ] && [ "$PHC_IDX" != "none" ]; then
       if printf '%s\n' "$TS_OUT" | grep -q 'hardware-transmit' && printf '%s\n' "$TS_OUT" | grep -q 'hardware-raw-clock'; then
         ok "Hardware timestamping supported; PHC index $PHC_IDX (/dev/ptp$PHC_IDX)"
