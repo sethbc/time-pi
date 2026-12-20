@@ -3,7 +3,10 @@
 gpsd_state: started
 gpsd_enabled: true
 gpsd_devices: "/dev/ttyAMA0"
+# Must match the GPS module's baud rate, or gpsd gets no data. u-blox modules
+# ship at 38400 (newer) or 9600 (older); see "GPS / GNSS Notes" in the README.
 gpsd_baud: "115200"
+# gpsd_baud: "38400"
 gpsd_options: "-s {{ gpsd_baud }} -n"
 
 # u-blox antenna cable delay in ns (empty leaves the receiver as-is). See README.
@@ -53,9 +56,14 @@ i226_force_1gbps: true
 # Pick the zip matching your kernel series: https://github.com/Time-Appliances-Project/TimeHAT
 # Re-applied automatically after a kernel update puts the stock driver back.
 igc_ppsfix_install: true
+# igc_dkms_version must match PACKAGE_VERSION in that zip's dkms.conf.
 igc_ppsfix_zip_url: >-
   https://github.com/Time-Appliances-Project/TimeHAT/raw/refs/heads/main/intel-igc-ppsfix_rpi5_6.12.62.zip
-igc_dkms_version: 6.12.0-ppsfix.1
+igc_dkms_version: 6.12.0-ppsfix.2
+# Kernel 6.18.45 and later (e.g. Pi OS trixie):
+# igc_ppsfix_zip_url: >-
+#   https://github.com/Time-Appliances-Project/TimeHAT/raw/refs/heads/main/intel-igc-ppsfix_rpi5_6.18.66.zip
+# igc_dkms_version: 6.18.66-ppsfix.1
 
 # Restart ts2phc if it stops logging PHC offsets (it never re-arms its PPS
 # request after a NIC reset / link flap). Needs ts2phc_logging_level: 6.
@@ -83,6 +91,12 @@ ts2phc_extra_opts: >-
   --ts2phc.nmea_serialport /dev/gps-ts2phc
   --ts2phc.extts_polarity both
   --ts2phc.pulsewidth 1000000
+# TimeHAT V6: the GPS PPS arrives on SDP2 (no pulses on the default pin 0). With
+# the 6.18.66 patched igc, which delivers rising edges only, 'extts_polarity both'
+# made ts2phc SKIP every pulse, so use this instead:
+# ts2phc_extra_opts: >-
+#   --ts2phc.nmea_serialport /dev/gps-ts2phc
+#   --ts2phc.pin_index 2
 
 phc2sys_service_state: started
 phc2sys_service_enabled: true
