@@ -7,7 +7,8 @@
   ansible.builtin.apt:
     name:
       - dkms
-      - raspberrypi-kernel-headers
+      # e.g. linux-headers-rpi-2712; raspberrypi-kernel-headers is gone in trixie.
+      - "linux-headers-rpi-{{ ansible_kernel.split('-rpi-') | last }}"
       - unzip
     state: present
 
@@ -59,12 +60,8 @@
       failed_when: dkms_add.rc != 0 and 'already' not in (dkms_add.stdout + dkms_add.stderr)
       changed_when: dkms_add.rc == 0
 
-    - name: Build and install the DKMS module for the running kernel.
-      ansible.builtin.command: "{{ item }}"
-      loop:
-        - "dkms build --force igc -v {{ igc_dkms_version }} -k {{ ansible_kernel }}"
-        - "dkms install --force igc -v {{ igc_dkms_version }} -k {{ ansible_kernel }}"
-
+    # Before `dkms install`: newer DKMS (trixie) moves the stock module out of
+    # the kernel tree into /var/lib/dkms/igc/original_module/.
     - name: Back up the stock igc module.
       ansible.builtin.copy:
         src: "/lib/modules/{{ ansible_kernel }}/kernel/drivers/net/ethernet/intel/igc/igc.ko.xz"
@@ -72,6 +69,13 @@
         remote_src: true
         force: false
         mode: 0644
+      when: igc_ko.results[1].stat.exists
+
+    - name: Build and install the DKMS module for the running kernel.
+      ansible.builtin.command: "{{ item }}"
+      loop:
+        - "dkms build --force igc -v {{ igc_dkms_version }} -k {{ ansible_kernel }}"
+        - "dkms install --force igc -v {{ igc_dkms_version }} -k {{ ansible_kernel }}"
 
     - name: Replace the stock igc module with the patched one (so the initramfs picks it up).
       ansible.builtin.copy:
