@@ -34,6 +34,21 @@
     pool: "{{ chrony_pool | default('2.debian.pool.ntp.org iburst noselect') }}"
   notify: Restart chrony
 
+- name: Configure additional chrony NTP sources.
+  ansible.builtin.template:
+    src: templates/time-pi.sources.j2
+    dest: /etc/chrony/sources.d/time-pi.sources
+    mode: 0644
+  when: chrony_sources | default('') | trim | length > 0
+  notify: Reload chrony sources
+
+- name: Remove additional chrony NTP sources if none are configured.
+  ansible.builtin.file:
+    path: /etc/chrony/sources.d/time-pi.sources
+    state: absent
+  when: chrony_sources | default('') | trim | length == 0
+  notify: Reload chrony sources
+
 - name: Disable DHCP-provided NTP sources (they fight phc2sys for the system clock).
   ansible.builtin.replace:
     path: /etc/chrony/chrony.conf

@@ -43,6 +43,14 @@ chrony_discipline_clock: false
 # NTP pool servers to compare against (set to '' to remove the pool line).
 chrony_pool: "2.debian.pool.ntp.org iburst noselect"
 
+# More NTP sources, one 'server', 'pool' or 'peer' line each (written to
+# /etc/chrony/sources.d/time-pi.sources). Keep 'noselect' unless chrony
+# disciplines the system clock (chrony_discipline_clock).
+chrony_sources: ''
+# chrony_sources: |
+#   server time.cloudflare.com iburst noselect
+#   server time.nist.gov iburst noselect
+
 # Hosts allowed to query chrony for NTP time.
 # See: https://chrony-project.org/doc/3.4/chrony.conf.html#allow
 chrony_allow: "10.0.2.0/24"
