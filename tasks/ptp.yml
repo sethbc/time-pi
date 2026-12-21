@@ -1,15 +1,23 @@
 ---
+# jclark's linuxptp 4.2 backport is only needed on bookworm (which ships 3.x).
+# Newer releases (trixie and later) already ship linuxptp 4.x, and the backport
+# .deb is older than their package, so apt refuses it ("A later version is
+# already installed"). Use the distro package there.
+- name: Set linuxptp backport fact.
+  ansible.builtin.set_fact:
+    linuxptp_use_backport: "{{ ptp4l_version_latest and ansible_distribution_release == 'bookworm' }}"
+
 - name: Install linuxptp.
   ansible.builtin.apt:
     name: linuxptp
     state: present
-  when: not ptp4l_version_latest
+  when: not linuxptp_use_backport
 
-- name: Install latest linuxptp version from jclark.
+- name: Install latest linuxptp version from jclark (bookworm only).
   ansible.builtin.apt:
     deb: https://github.com/jclark/rpi-cm4-ptp-guide/raw/refs/heads/main/files/linuxptp/linuxptp_4.2-1~bpo12+1_arm64.deb
     state: present
-  when: ptp4l_version_latest
+  when: linuxptp_use_backport
 
 - name: Copy ts2phc systemd unit file into place.
   ansible.builtin.template:
