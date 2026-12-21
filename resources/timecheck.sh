@@ -543,6 +543,10 @@ if [ -f /etc/systemd/system/ts2phc-watchdog.timer ]; then
     else
       ok "ts2phc watchdog timer active (no restarts in the last 24h)"
     fi
+    case "$(cat /run/ts2phc-watchdog-chrony 2>/dev/null)" in
+      locked) ok "ts2phc watchdog lets chrony serve time (GPS locked)";;
+      unlocked) fail "ts2phc watchdog is keeping chrony from serving time: $(journalctl -t ts2phc-watchdog -b --no-pager -o cat 2>/dev/null | grep "not serving" | tail -1)";;
+    esac
   else
     fail "ts2phc-watchdog.timer is not active (a quiet ts2phc won't be restarted)"
     hint "sudo systemctl enable --now ts2phc-watchdog.timer"
@@ -616,6 +620,9 @@ if svc_check chrony "NTP server"; then
       case "$LEAP" in
         Normal) ok "chrony leap status Normal, stratum $STRATUM, ref $REFID";;
         "Not synchronised") fail "chrony is NOT synchronised (ref $REFID)"
+          if [ "$(cat /run/ts2phc-watchdog-chrony 2>/dev/null)" = unlocked ]; then
+            hint "ts2phc-watchdog is holding chrony off until GPS is locked: $(journalctl -t ts2phc-watchdog -b --no-pager -o cat 2>/dev/null | grep "not serving" | tail -1)"
+          fi
           hint "No usable source. If this box is meant to be stratum 1 from 'local stratum 1' + phc2sys, check phc2sys."
           hint "chronyc sources -v ; chronyc sourcestats";;
         *) warn "chrony leap status: $LEAP";;

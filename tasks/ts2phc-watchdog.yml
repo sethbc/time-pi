@@ -2,6 +2,14 @@
 # ts2phc never re-arms its PPS (extts) request after a NIC reset or link flap:
 # it sits in poll() forever while the PHC free-runs. This timer restarts it
 # when no offset has been logged recently. Requires ts2phc_logging_level >= 6.
+# It also decides whether chrony may serve time (see ts2phc-watchdog.sh.j2).
+- name: Ensure ts2phc logs the offsets the watchdog reads.
+  ansible.builtin.assert:
+    that: ts2phc_logging_level | int >= 6
+    fail_msg: >-
+      ts2phc_watchdog_enabled needs ts2phc_logging_level: 6
+      (otherwise it keeps restarting ts2phc, and chrony never serves time).
+
 - name: Copy ts2phc watchdog script into place.
   ansible.builtin.template:
     src: ts2phc-watchdog.sh.j2
@@ -24,3 +32,35 @@
     state: "{{ 'restarted' if ts2phc_watchdog_units is changed else 'started' }}"
     enabled: true
     daemon_reload: true
+
+# chrony forgets 'chronyc local' / 'selectopts' when it restarts, so re-run the
+# watchdog right away instead of waiting up to ts2phc_watchdog_interval.
+- name: Create chrony's systemd drop-in directory.
+  ansible.builtin.file:
+    path: /etc/systemd/system/chrony.service.d
+    state: directory
+    mode: 0755
+  when: ts2phc_watchdog_gate_chrony | default(false)
+
+- name: Re-run the ts2phc watchdog whenever chrony starts.
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/chrony.service.d/ts2phc-watchdog.conf
+    content: |
+      # {{ ansible_managed }}
+      [Service]
+      ExecStartPost=-/usr/bin/systemctl start --no-block ts2phc-watchdog.service
+    mode: 0644
+  when: ts2phc_watchdog_gate_chrony | default(false)
+  register: chrony_dropin
+
+- name: Remove the chrony drop-in if the watchdog doesn't gate chrony.
+  ansible.builtin.file:
+    path: /etc/systemd/system/chrony.service.d/ts2phc-watchdog.conf
+    state: absent
+  when: not (ts2phc_watchdog_gate_chrony | default(false))
+  register: chrony_dropin_removed
+
+- name: Reload systemd for the chrony drop-in.
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: chrony_dropin is changed or chrony_dropin_removed is changed

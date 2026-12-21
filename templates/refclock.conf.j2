@@ -1,4 +1,11 @@
 # {{ ansible_managed }}
 
 # Chrony reference clock definitions.
+{% if chrony_local_gated | default(false) %}
+# The 'local' line is turned on with 'chronyc local' by ts2phc-watchdog only
+# once GPS is locked (chrony_local_require_lock), so chrony doesn't serve a
+# wrong system clock (e.g. after a cold boot) as stratum 1.
+{{ chrony_refclock | regex_replace('(?m)^([ \t]*local(?:[ \t].*)?)$', '#\\1') }}
+{% else %}
 {{ chrony_refclock }}
+{% endif %}

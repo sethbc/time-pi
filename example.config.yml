@@ -19,12 +19,15 @@ gpspip_socat_enabled: true
 # See: https://chrony-project.org/doc/3.4/chrony.conf.html#refclock
 chrony_refclock: |
   # Uncomment to ignore chrony sync, trust local clock as stratum 1
+  # (with chrony_local_require_lock, only once GPS is locked)
   local stratum 1
 
   # Uncomment to have chrony discipline the system clock from the NIC's PHC
   # (set chrony_discipline_clock: true, stop phc2sys, and remove 'local' above).
   # The PHC keeps TAI, so chrony needs leap second data: leapseclist on chrony 4.6+,
   # or 'leapsectz right/UTC' on older chrony (needs /usr/share/zoneinfo/right/UTC).
+  # With ts2phc_watchdog_chrony_refid: 'PHC', add 'noselect' to this line so chrony
+  # doesn't use the PHC before the watchdog has seen ts2phc lock to GPS.
   #refclock PHC /dev/ptp0 refid PHC poll 0 dpoll -2 tai prefer
   #leapseclist /usr/share/zoneinfo/leap-seconds.list
 
@@ -78,6 +81,16 @@ igc_dkms_version: 6.12.0-ppsfix.2
 ts2phc_watchdog_enabled: true
 ts2phc_watchdog_max_age: 30   # seconds without an offset line before restart
 ts2phc_watchdog_interval: 30  # seconds between checks
+# The watchdog also stops chrony serving time until ts2phc is locked to GPS (s2),
+# and again once it hasn't been locked for ts2phc_watchdog_holdover seconds:
+# - chrony_local_require_lock: the 'local' line in chrony_refclock is only turned
+#   on (chronyc local) once ts2phc is locked and phc2sys has the system clock on
+#   the PHC, so a cold boot without an RTC battery isn't served as stratum 1.
+# - ts2phc_watchdog_chrony_refid (chrony 4.4+, Debian 13): this refclock is only
+#   selectable while ts2phc is locked. '' disables it.
+chrony_local_require_lock: true
+ts2phc_watchdog_chrony_refid: ''  # e.g. 'PHC'
+ts2phc_watchdog_holdover: 300
 
 # PTP 4 Linux options.
 ptp4l_version_latest: true  # Install jclark's linuxptp v4 .deb if true

@@ -1,14 +1,87 @@
 #!/bin/bash
 # {{ ansible_managed }}
+# Times are seconds since boot (CLOCK_MONOTONIC), not wall-clock time: on a
+# cold boot without an RTC battery the system clock starts wrong and is then
+# stepped, so wall-clock journal timestamps can't be compared with 'now'.
+up=$(cut -d. -f1 /proc/uptime)
+
+# Seconds-since-boot of the last line in unit $1's journal (this boot only)
+# matching regex $2, looking back $3 lines.
+last_log() {
+  journalctl -b -u "$1" -o short-monotonic -n "$3" --no-pager 2>/dev/null \
+    | grep -E "$2" | tail -1 | sed -nE 's/^\[ *([0-9]+)\..*/\1/p'
+}
+{% if ts2phc_watchdog_gate_chrony %}
+
+# Only let chrony serve time while it's right: ts2phc must have been locked
+# (s2) within the last HOLDOVER seconds, i.e. the PHC is on GPS time. Without
+# GPS the PHC free-runs (or, on a cold boot, holds the wrong time) and chrony
+# can't tell.
+{% if chrony_local_gated %}
+# chrony's 'local' line (stratum 1 from the system clock) is kept out of its
+# config and turned on here with 'chronyc local' once that holds and phc2sys
+# has put the system clock on the PHC; otherwise 'chronyc local off', so chrony
+# reports itself unsynchronised and clients ignore it.
+{% endif %}
+{% if ts2phc_watchdog_chrony_refid | default('') %}
+# Refclock {{ ts2phc_watchdog_chrony_refid }} is only selectable (chronyc selectopts, chrony 4.4+) while it holds.
+{% endif %}
+HOLDOVER={{ ts2phc_watchdog_holdover | default(300) }}
+STATE=/run/ts2phc-watchdog-chrony
+ok=1
+t=$(last_log ts2phc ' offset .* s2 ' $((HOLDOVER * 4 + 200)))
+if [ -z "$t" ] || [ $((up - t)) -gt "$HOLDOVER" ]; then
+  ok=0; why="ts2phc not locked to GPS (s2) in the last ${HOLDOVER}s"
+fi
+{% if chrony_local_gated %}
+if [ "$ok" = 1 ] && ! systemctl is-active --quiet phc2sys; then
+  ok=0; why="phc2sys is not running"
+fi
+{% if phc2sys_utc_offset | length > 0 %}
+if [ "$ok" = 1 ]; then
+  # phc2sys -O {{ phc2sys_utc_offset }}: system clock = PHC + ({{ phc2sys_utc_offset }}s).
+  off=$(timeout 5 phc_ctl {{ phc2sys_source }} cmp 2>/dev/null | grep -oE -- '-?[0-9]+ns' | head -1 | tr -d ns)
+  if [ -z "$off" ]; then
+    ok=0; why="phc_ctl couldn't compare {{ phc2sys_source }} with the system clock"
+  else
+    d=$((off - ({{ phc2sys_utc_offset }}) * 1000000000)); d=${d#-}
+    if [ "$d" -gt {{ chrony_local_max_offset_ns | default(1000000) }} ]; then
+      ok=0; why="system clock is ${d}ns off {{ phc2sys_source }} (phc2sys hasn't caught up)"
+    fi
+  fi
+fi
+{% endif %}
+{% endif %}
+if [ "$ok" = 1 ]; then
+{% if chrony_local_gated %}
+  chronyc local {{ chrony_local_args }} >/dev/null
+{% endif %}
+{% if ts2phc_watchdog_chrony_refid | default('') %}
+  chronyc selectopts {{ ts2phc_watchdog_chrony_refid }} -noselect >/dev/null
+{% endif %}
+  [ "$(cat "$STATE" 2>/dev/null)" = locked ] || logger -t ts2phc-watchdog "GPS locked - chrony serving time"
+  echo locked > "$STATE"
+else
+{% if chrony_local_gated %}
+  chronyc local off >/dev/null
+{% endif %}
+{% if ts2phc_watchdog_chrony_refid | default('') %}
+  chronyc selectopts {{ ts2phc_watchdog_chrony_refid }} +noselect >/dev/null
+{% endif %}
+  [ "$(cat "$STATE" 2>/dev/null)" = unlocked ] || logger -t ts2phc-watchdog "$why - chrony not serving time"
+  echo unlocked > "$STATE"
+fi
+{% endif %}
+
 # Restart ts2phc if it is running but has not reported a PHC offset recently.
 # (A NIC reset / link renegotiation cancels its extts request and it never re-arms.)
 MAX_AGE={{ ts2phc_watchdog_max_age }}
 systemctl is-active --quiet ts2phc || exit 0
-now=$(date +%s)
-started=$(date -d "$(systemctl show -p ActiveEnterTimestamp --value ts2phc)" +%s 2>/dev/null || echo 0)
-[ $((now - started)) -lt "$MAX_AGE" ] && exit 0   # just (re)started; give it time to lock
-last=$(journalctl -u ts2phc -o short-unix -n 200 --no-pager 2>/dev/null | grep ' offset ' | tail -1 | cut -d. -f1)
-if [ -z "$last" ] || [ $((now - last)) -gt "$MAX_AGE" ]; then
+started=$(systemctl show -p ActiveEnterTimestampMonotonic --value ts2phc 2>/dev/null)
+started=$(( ${started:-0} / 1000000 ))
+[ $((up - started)) -lt "$MAX_AGE" ] && exit 0   # just (re)started; give it time to lock
+last=$(last_log ts2phc ' offset ' 200)
+if [ -z "$last" ] || [ $((up - last)) -gt "$MAX_AGE" ]; then
   logger -t ts2phc-watchdog "no PHC offset logged for >${MAX_AGE}s (NIC reset?) - restarting ts2phc"
   systemctl restart ts2phc
 fi

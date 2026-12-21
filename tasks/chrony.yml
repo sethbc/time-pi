@@ -4,6 +4,28 @@
     that: not (chrony_discipline_clock | default(false) and phc2sys_service_state == 'started')
     fail_msg: "chrony_discipline_clock is true: set phc2sys_service_state: stopped and phc2sys_service_enabled: false."
 
+# A 'local' line in chrony_refclock makes chrony serve the system clock as
+# stratum N whether or not it's right (e.g. a cold boot with no RTC battery).
+# With chrony_local_require_lock, it's left out of chrony's config and the
+# ts2phc watchdog turns it on with 'chronyc local' only once GPS is locked.
+- name: Work out whether chrony's 'local' line waits for GPS lock.
+  ansible.builtin.set_fact:
+    chrony_local_args: "{{ local_lines | first | default(none) }}"
+    chrony_local_gated: >-
+      {{ (chrony_local_require_lock | default(true) | bool)
+         and (ts2phc_watchdog_enabled | default(false) | bool)
+         and (local_lines | length > 0) }}
+    phc2sys_utc_offset: "{{ phc2sys_extra_opts | default('') | regex_findall(offset_re) | first | default('') }}"
+  vars:
+    local_lines: "{{ chrony_refclock | default('') | regex_findall(local_re) }}"
+    local_re: '(?m)^[ \t]*local(?:[ \t]+([^#\n]*?))?[ \t]*(?:#.*)?$'
+    offset_re: '-O[ \t]*(-?[0-9]+)'
+
+- name: Set whether the ts2phc watchdog gates what chrony serves.
+  ansible.builtin.set_fact:
+    ts2phc_watchdog_gate_chrony: >-
+      {{ chrony_local_gated or (ts2phc_watchdog_chrony_refid | default('') | length > 0) }}
+
 - name: Install chrony.
   ansible.builtin.apt:
     name: chrony
