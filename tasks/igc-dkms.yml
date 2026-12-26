@@ -8,7 +8,7 @@
     name:
       - dkms
       # e.g. linux-headers-rpi-2712; raspberrypi-kernel-headers is gone in trixie.
-      - "linux-headers-rpi-{{ ansible_kernel.split('-rpi-') | last }}"
+      - "linux-headers-rpi-{{ ansible_facts['kernel'].split('-rpi-') | last }}"
       - unzip
     state: present
 
@@ -22,8 +22,8 @@
     path: "{{ item }}"
     checksum_algorithm: sha256
   loop:
-    - "/lib/modules/{{ ansible_kernel }}/updates/dkms/igc.ko.xz"
-    - "/lib/modules/{{ ansible_kernel }}/kernel/drivers/net/ethernet/intel/igc/igc.ko.xz"
+    - "/lib/modules/{{ ansible_facts['kernel'] }}/updates/dkms/igc.ko.xz"
+    - "/lib/modules/{{ ansible_facts['kernel'] }}/kernel/drivers/net/ethernet/intel/igc/igc.ko.xz"
   register: igc_ko
 
 - name: Decide whether the patched igc needs (re)installing.
@@ -64,8 +64,8 @@
     # the kernel tree into /var/lib/dkms/igc/original_module/.
     - name: Back up the stock igc module.
       ansible.builtin.copy:
-        src: "/lib/modules/{{ ansible_kernel }}/kernel/drivers/net/ethernet/intel/igc/igc.ko.xz"
-        dest: "/lib/modules/{{ ansible_kernel }}/kernel/drivers/net/ethernet/intel/igc/igc.ko.xz.stock"
+        src: "/lib/modules/{{ ansible_facts['kernel'] }}/kernel/drivers/net/ethernet/intel/igc/igc.ko.xz"
+        dest: "/lib/modules/{{ ansible_facts['kernel'] }}/kernel/drivers/net/ethernet/intel/igc/igc.ko.xz.stock"
         remote_src: true
         force: false
         mode: 0644
@@ -74,13 +74,13 @@
     - name: Build and install the DKMS module for the running kernel.
       ansible.builtin.command: "{{ item }}"
       loop:
-        - "dkms build --force igc -v {{ igc_dkms_version }} -k {{ ansible_kernel }}"
-        - "dkms install --force igc -v {{ igc_dkms_version }} -k {{ ansible_kernel }}"
+        - "dkms build --force igc -v {{ igc_dkms_version }} -k {{ ansible_facts['kernel'] }}"
+        - "dkms install --force igc -v {{ igc_dkms_version }} -k {{ ansible_facts['kernel'] }}"
 
     - name: Replace the stock igc module with the patched one (so the initramfs picks it up).
       ansible.builtin.copy:
-        src: "/lib/modules/{{ ansible_kernel }}/updates/dkms/igc.ko.xz"
-        dest: "/lib/modules/{{ ansible_kernel }}/kernel/drivers/net/ethernet/intel/igc/igc.ko.xz"
+        src: "/lib/modules/{{ ansible_facts['kernel'] }}/updates/dkms/igc.ko.xz"
+        dest: "/lib/modules/{{ ansible_facts['kernel'] }}/kernel/drivers/net/ethernet/intel/igc/igc.ko.xz"
         remote_src: true
         mode: 0644
 
@@ -88,7 +88,7 @@
       ansible.builtin.command: "{{ item }}"
       loop:
         - depmod -a
-        - "update-initramfs -u -k {{ ansible_kernel }}"
+        - "update-initramfs -u -k {{ ansible_facts['kernel'] }}"
 
     - name: Reboot so the patched driver loads from the initramfs.
       ansible.builtin.reboot:

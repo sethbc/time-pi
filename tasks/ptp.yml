@@ -5,7 +5,7 @@
 # already installed"). Use the distro package there.
 - name: Set linuxptp backport fact.
   ansible.builtin.set_fact:
-    linuxptp_use_backport: "{{ ptp4l_version_latest and ansible_distribution_release == 'bookworm' }}"
+    linuxptp_use_backport: "{{ ptp4l_version_latest and ansible_facts['distribution_release'] == 'bookworm' }}"
 
 - name: Install linuxptp.
   ansible.builtin.apt:
