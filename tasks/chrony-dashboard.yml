@@ -1,0 +1,76 @@
+---
+# Optional chrony tracking dashboard (chrony-dashboard/README.md). The playbook
+# marks an install as its own with the systemd drop-in below, and only turns
+# off a dashboard it installed; one set up by hand is left alone.
+- name: Check for a playbook-managed chrony dashboard.
+  ansible.builtin.stat:
+    path: /etc/systemd/system/chrony-dashboard.service.d/time-pi.conf
+  register: chrony_dashboard_dropin
+
+- name: Install the chrony dashboard.
+  when: chrony_dashboard_enabled | default(false) | bool
+  block:
+    - name: Ensure the chrony dashboard and time status page use different ports.
+      ansible.builtin.assert:
+        that: >-
+          not (time_status_enabled | default(false) | bool)
+          or (chrony_dashboard_port | default(80) | int) != (time_status_port | default(80) | int)
+        fail_msg: >-
+          chrony_dashboard_port and time_status_port are both
+          {{ chrony_dashboard_port | default(80) }}. Give one of them another port (e.g. 8080).
+
+    - name: Ensure chrony dashboard directories exist.
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: 0755
+      loop:
+        - /opt/chrony-dashboard
+        - /etc/systemd/system/chrony-dashboard.service.d
+
+    - name: Copy chrony dashboard into place.
+      ansible.builtin.copy:
+        src: "chrony-dashboard/{{ item }}"
+        dest: "/opt/chrony-dashboard/{{ item }}"
+        mode: 0644
+      notify: Restart chrony-dashboard
+      loop:
+        - chrony_dashboard.py
+        - chart.umd.min.js
+
+    - name: Copy chrony-dashboard systemd unit file into place.
+      ansible.builtin.copy:
+        src: chrony-dashboard/chrony-dashboard.service
+        dest: /etc/systemd/system/chrony-dashboard.service
+        owner: root
+        group: root
+        mode: 0644
+      notify: Restart chrony-dashboard
+
+    - name: Set the chrony dashboard port.
+      ansible.builtin.copy:
+        content: |
+          # Managed by the time-pi playbook.
+          [Service]
+          Environment=DASH_PORT={{ chrony_dashboard_port | default(80) | int }}
+        dest: /etc/systemd/system/chrony-dashboard.service.d/time-pi.conf
+        owner: root
+        group: root
+        mode: 0644
+      notify: Restart chrony-dashboard
+
+    - name: Ensure chrony-dashboard is running.
+      ansible.builtin.systemd_service:
+        name: chrony-dashboard
+        state: started
+        enabled: true
+        daemon_reload: true
+
+- name: Stop a playbook-managed chrony dashboard when it is turned off.
+  ansible.builtin.systemd_service:
+    name: chrony-dashboard
+    state: stopped
+    enabled: false
+  when:
+    - not (chrony_dashboard_enabled | default(false) | bool)
+    - chrony_dashboard_dropin.stat.exists

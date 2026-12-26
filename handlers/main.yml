@@ -50,3 +50,15 @@
     name: time-status
     state: restarted
     daemon-reload: true
+
+- name: Restart chrony-dashboard
+  ansible.builtin.systemd_service:
+    name: chrony-dashboard
+    state: restarted
+    daemon-reload: true
+
+- name: Restart fan-control
+  ansible.builtin.systemd_service:
+    name: fan-control
+    state: restarted
+    daemon-reload: true

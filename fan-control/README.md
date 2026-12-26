@@ -6,6 +6,16 @@ It is useful to force a particular fan speed or thermal profile to stabilize the
 
 ## Installation
 
+Set `fan_control_enabled: true` in `config.yml` (and `fan_control_speed`, 0-4), then run the playbook:
+
+```
+ansible-playbook main.yml
+```
+
+Setting it back to `false` and running the playbook again returns the fan to automatic control.
+
+Or manually:
+
 ```
 sudo cp ./fan-control.sh /usr/local/bin/fan-control
 sudo cp ./fan-control.service /etc/systemd/system/fan-control.service

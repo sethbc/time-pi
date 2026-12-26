@@ -1,0 +1,71 @@
+---
+# Optional fixed Pi 5 fan speed (fan-control/README.md). The playbook marks an
+# install as its own with the systemd drop-in below, and only turns off fan
+# control it installed; one set up by hand is left alone.
+- name: Check for playbook-managed fan control.
+  ansible.builtin.stat:
+    path: /etc/systemd/system/fan-control.service.d/time-pi.conf
+  register: fan_control_dropin
+
+- name: Install fan control.
+  when: fan_control_enabled | default(false) | bool
+  block:
+    - name: Ensure the fan speed is valid.
+      ansible.builtin.assert:
+        that: (fan_control_speed | default(3) | string) in ['0', '1', '2', '3', '4']
+        fail_msg: "fan_control_speed must be 0 (off) to 4 (full speed)."
+
+    - name: Copy fan control script into place.
+      ansible.builtin.copy:
+        src: fan-control/fan-control.sh
+        dest: /usr/local/bin/fan-control
+        owner: root
+        group: root
+        mode: 0755
+      notify: Restart fan-control
+
+    - name: Copy fan-control systemd unit file into place.
+      ansible.builtin.copy:
+        src: fan-control/fan-control.service
+        dest: /etc/systemd/system/fan-control.service
+        owner: root
+        group: root
+        mode: 0644
+      notify: Restart fan-control
+
+    - name: Ensure fan-control drop-in directory exists.
+      ansible.builtin.file:
+        path: /etc/systemd/system/fan-control.service.d
+        state: directory
+        mode: 0755
+
+    - name: Set the fan speed.
+      ansible.builtin.copy:
+        content: |
+          # Managed by the time-pi playbook.
+          [Service]
+          ExecStart=
+          ExecStart=/usr/local/bin/fan-control {{ fan_control_speed | default(3) }}
+        dest: /etc/systemd/system/fan-control.service.d/time-pi.conf
+        owner: root
+        group: root
+        mode: 0644
+      notify: Restart fan-control
+
+    - name: Ensure fan-control is running.
+      ansible.builtin.systemd_service:
+        name: fan-control
+        state: started
+        enabled: true
+        daemon_reload: true
+
+# Stopping the service runs 'fan-control auto', which hands the fan back to
+# the kernel's thermal control.
+- name: Return a playbook-managed fan to automatic control when it is turned off.
+  ansible.builtin.systemd_service:
+    name: fan-control
+    state: stopped
+    enabled: false
+  when:
+    - not (fan_control_enabled | default(false) | bool)
+    - fan_control_dropin.stat.exists
