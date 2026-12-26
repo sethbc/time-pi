@@ -10,6 +10,14 @@ It also includes a light, dark, and 'TrueTime' vintage theme.
 
 ## Installation
 
+Set `chrony_dashboard_enabled: true` in `config.yml` (and `chrony_dashboard_port`, if the time status page already uses port 80), then run the playbook:
+
+```
+ansible-playbook main.yml
+```
+
+Or manually:
+
 ```
 sudo mkdir -p /opt/chrony-dashboard
 sudo cp chrony_dashboard.py chart.umd.min.js /opt/chrony-dashboard/
