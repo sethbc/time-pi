@@ -28,6 +28,12 @@ Inside `chrony_dashboard.py`, there are a few configuration options:
   - `DASH_RETENTION`: Days of history to keep
   - `DASH_IFACE`: Can be used to specify an interface for network throughput statistics e.g. `DASH_IFACE=eth0`.
 
+## PPS light with a PHC refclock
+
+The PPS light blinks while chrony's selected source is a PPS refclock. On a setup where the GPS PPS goes to a NIC and `ts2phc` disciplines its PHC (e.g. a TimeHAT with `chrony_discipline_clock: true`), chrony's source is the PHC and it never sees the pulse. There the light, and the `pps lost` / `pps fix` events, follow `ts2phc` instead: lit while it has logged a locked (`s2`) offset in the last 10 seconds.
+
+That needs `ts2phc` logging at level 6 (the playbook default) and journal read access, which the unit grants with `SupplementaryGroups=systemd-journal`.
+
 ## Resetting the Database
 
 If you'd like to reset the database, for any reason, stop the service, delete the database files, and restart the service:

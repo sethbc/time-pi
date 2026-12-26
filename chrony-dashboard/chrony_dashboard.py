@@ -21,6 +21,11 @@ run as root or a member of the chrony group (`clients` also requires
 client logging to be enabled in chronyd, which it is by default).
 Events (reboot, chrony restart, PPS lost/fix, reference change) are
 detected by the poller and drawn as dashed vertical lines on all charts.
+When chrony's selected source is a PHC refclock (the GPS PPS goes to the
+NIC and ts2phc disciplines the PHC), chrony can't see the pulse, so the
+PPS light and PPS events follow ts2phc's servo lines in the journal
+instead. That needs ts2phc logging at level 6 and journal read access
+(SupplementaryGroups=systemd-journal in the unit).
 Network throughput (rx/tx bytes per second from /proc/net/dev) is logged
 alongside so NTP traffic surges can be correlated with link load.
 
@@ -32,6 +37,7 @@ delete the .db file (plus its -wal/-shm siblings); see README/notes.
 import html
 import json
 import os
+import re
 import signal
 import sqlite3
 import subprocess
@@ -60,6 +66,9 @@ DB_PATH = os.environ.get(
 )
 
 HOSTNAME = os.uname().nodename
+
+# ts2phc counts as locked when it logged a locked (s2) offset this recently.
+TS2PHC_MAX_AGE = 10  # seconds
 START_TIME = time.time()
 
 # Chart.js is served locally so the dashboard works with no internet at all.
@@ -223,6 +232,71 @@ def read_net_counters():
         return None, None
 
 
+TS2PHC_LOCKED_RE = re.compile(r"\boffset\s+-?\d+\s+s2\b")
+_ts2phc_cache = (0.0, None)  # (monotonic time checked, result)
+
+
+def is_phc_ref(name):
+    """True if a chrony source name looks like a PHC refclock."""
+    return "PHC" in (name or "").upper()
+
+
+def read_ts2phc_locked(max_cache=5.0):
+    """Is ts2phc locked to the GPS pulse? True / False, or None if unknown.
+
+    True when ts2phc logged a locked (s2) offset within TS2PHC_MAX_AGE
+    seconds. ts2phc stops logging offsets when the pulse stops, and logs
+    s0/s1 while it is not locked, so either makes this False. None when
+    the journal can't be read or has no ts2phc lines from this boot.
+    Ages use the journal's monotonic timestamps, so a stepped system
+    clock can't make an old line look fresh.
+    """
+    global _ts2phc_cache
+    now = time.monotonic()
+    if now - _ts2phc_cache[0] < max_cache:
+        return _ts2phc_cache[1]
+    result = None
+    try:
+        out = subprocess.run(
+            ["journalctl", "-b", "-u", "ts2phc", "-n", "5", "-o", "json",
+             "--output-fields=MESSAGE", "--no-pager"],
+            capture_output=True, text=True, timeout=5, check=False,
+            stdin=subprocess.DEVNULL,
+        ).stdout
+        result = ts2phc_locked_from_journal(out, now)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"ts2phc journal: {e}", file=sys.stderr)
+    _ts2phc_cache = (now, result)
+    return result
+
+
+def ts2phc_locked_from_journal(text, now):
+    """Parse `journalctl -o json` lines; see read_ts2phc_locked()."""
+    seen = False
+    for line in text.splitlines():
+        try:
+            e = json.loads(line)
+            age = now - int(e["__MONOTONIC_TIMESTAMP"]) / 1e6
+            msg = e["MESSAGE"]
+        except (ValueError, KeyError, TypeError):
+            continue
+        if not isinstance(msg, str):
+            continue
+        seen = True
+        if 0 <= age <= TS2PHC_MAX_AGE and TS2PHC_LOCKED_RE.search(msg):
+            return True
+    return False if seen else None
+
+
+def pps_ok(sample):
+    """Is the selected reference backed by a live PPS, as far as we know?"""
+    if not sample["selected"]:
+        return False
+    if is_phc_ref(sample.get("ref_name")):
+        return read_ts2phc_locked() is not False
+    return True
+
+
 def read_boot_id():
     try:
         with open("/proc/sys/kernel/random/boot_id") as f:
@@ -350,6 +424,7 @@ def poller(stop_event):
     conn.commit()
 
     prev = None            # previous sample, for state-change detection
+    prev_pps = None        # previous pps_ok(), for PPS lost/fix events
     prev_counters = None   # (ts, ntp_rx, ntp_drop) for rate computation
     prev_net = None        # (ts, rx_bytes, tx_bytes) for throughput
     last_prune = 0.0
@@ -389,16 +464,19 @@ def poller(stop_event):
                 meta_set(conn, "chronyd_pid", str(cur_pid))
             if cur_pid:
                 pid = cur_pid
+            # With a PHC reference, PPS state also follows ts2phc's lock.
+            cur_pps = pps_ok(sample)
             if prev:
-                if prev["selected"] and not sample["selected"]:
+                if prev_pps and not cur_pps:
                     log_event(conn, now_ts, "pps lost", prev.get("ref_name") or "")
-                elif sample["selected"] and not prev["selected"]:
+                elif cur_pps and not prev_pps:
                     log_event(conn, now_ts, "pps fix", sample.get("ref_name") or "")
                 elif (sample["selected"] and prev["selected"]
                       and sample["ref_name"] != prev["ref_name"]):
                     log_event(conn, now_ts, "ref change",
                               f"{prev['ref_name']} -> {sample['ref_name']}")
             prev = sample
+            prev_pps = cur_pps
 
             conn.execute(
                 """INSERT OR REPLACE INTO tracking
@@ -455,7 +533,10 @@ def api_current():
     d.update(ok=True, hostname=HOSTNAME, poll=POLL_INTERVAL,
              first_ts=first[0], samples=first[1],
              server_now=time.time(),
-             service_uptime=int(time.time() - START_TIME))
+             service_uptime=int(time.time() - START_TIME),
+             # Only meaningful (and only looked up) for a PHC reference.
+             ts2phc_locked=(read_ts2phc_locked()
+                            if is_phc_ref(d["ref_name"]) else None))
     return d
 
 
@@ -1266,7 +1347,8 @@ async function loadSources(){
     '</tr>').join("");
 }
 
-// Faux PPS LED state: lit only while the selected reference is PPS.
+// Faux PPS LED state: lit while the selected reference is PPS, or is a PHC
+// that ts2phc reports as locked to the GPS pulse.
 let ppsActive = false;
 const ppsLed = document.getElementById("ppsled");
 
@@ -1330,7 +1412,8 @@ async function loadCurrent(){
   const c = await r.json();
   if (!c.ok){ document.getElementById("meta").textContent = c.error; return; }
   if (c.server_now) srvOffsetMs = c.server_now*1000 - Date.now();
-  ppsActive = !!c.selected && /pps/i.test(c.ref_name || "");
+  ppsActive = !!c.selected && (/pps/i.test(c.ref_name || "") ||
+    (/phc/i.test(c.ref_name || "") && c.ts2phc_locked === true));
   document.getElementById("host").textContent = c.hostname;
   const big = document.getElementById("bigerr");
   setBig(c.selected ? "err" : "hold",
