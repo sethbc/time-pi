@@ -61,6 +61,7 @@ chrony_allow: "10.0.2.0/24"
 # Force i226 eth1 interface to 1 Gbps speed (set in the NetworkManager profile,
 # before link-up; a post-up ethtool renegotiation resets the NIC and kills
 # ts2phc's PPS input). See: https://github.com/geerlingguy/time-pi/issues/2
+# Setting it back to false removes the limit (restores autonegotiation).
 i226_force_1gbps: true
 
 # TimeHAT patched igc driver (needed for PPS input / extts on the i226).
@@ -81,6 +82,10 @@ igc_dkms_version: 6.12.0-ppsfix.2
 ts2phc_watchdog_enabled: true
 ts2phc_watchdog_max_age: 30   # seconds without an offset line before restart
 ts2phc_watchdog_interval: 30  # seconds between checks
+# If restarts don't help and the NIC's Tx timestamps are timing out too, reset
+# the NIC (ptp4l_ptp_iface), which drops its network link for a few seconds.
+ts2phc_watchdog_reset_after: 300      # seconds of failed restarts first (0 = never)
+ts2phc_watchdog_reset_cooldown: 3600  # minimum seconds between NIC resets
 # The watchdog also stops chrony serving time until ts2phc is locked to GPS (s2),
 # and again once it hasn't been locked for ts2phc_watchdog_holdover seconds:
 # - chrony_local_require_lock: the 'local' line in chrony_refclock is only turned
@@ -93,7 +98,7 @@ ts2phc_watchdog_chrony_refid: ''  # e.g. 'PHC'
 ts2phc_watchdog_holdover: 300
 
 # PTP 4 Linux options.
-ptp4l_version_latest: true  # Install jclark's linuxptp v4 .deb if true
+ptp4l_version_latest: true  # Install jclark's linuxptp v4 .deb on bookworm (trixie already ships v4)
 ptp4l_ptp_iface: eth1
 ptp4l_service_state: started
 ptp4l_service_enabled: true
@@ -134,7 +139,6 @@ chronytop_install: true
 time_status_enabled: false
 time_status_port: 80
 time_status_title: "{{ inventory_hostname }}"
-time_status_subtitle: "Stratum 1 NTP server, disciplined by GNSS"
 # Optional HTML block below the stats, e.g. how to use a public NTP server.
 time_status_info: ''
 # time_status_info: |

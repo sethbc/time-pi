@@ -215,7 +215,9 @@ print(mode if mode is not None else -1, used if used is not None else -1,
               hint "Usual cause: ts2phc not running / can't load leap-seconds.list (see PTP section)."
             fi
             hint "System clock is not being disciplined. Check phc2sys / chrony sections below."
-            hint "If chrony has 'makestep 0 0', a large initial step is never corrected; try: sudo chronyc makestep"
+            hint "phc2sys (--step_threshold=1) should step a large offset within seconds once ts2phc is locked;"
+            hint "if it doesn't: sudo systemctl restart phc2sys. Don't use 'chronyc makestep' here: chrony isn't"
+            hint "steering the clock (makestep 0 0), and stepping it only trips phc2sys 'clockcheck' warnings."
           fi
           GPS_OK=1
         fi

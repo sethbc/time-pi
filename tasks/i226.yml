@@ -1,8 +1,9 @@
 ---
-# Force the i226 to 1 Gbps *inside the NetworkManager profile*, so the speed is
-# set before the link comes up. The old /etc/network/if-up.d hook ran
-# `ethtool -s` after link-up, which renegotiated the link, reset the NIC, and
-# silently cancelled ts2phc's PPS (extts) request -> PHC free-runs, time drifts.
+# Set the i226 link speed (optionally forced to 1 Gbps) *inside the
+# NetworkManager profile*, so the speed is set before the link comes up. The
+# old /etc/network/if-up.d hook ran `ethtool -s` after link-up, which
+# renegotiated the link, reset the NIC, and silently cancelled ts2phc's PPS
+# (extts) request -> PHC free-runs, time drifts.
 - name: Find the NetworkManager profile bound to the PTP interface.
   ansible.builtin.shell: |
     set -o pipefail
@@ -19,7 +20,9 @@
 - name: Fail if the PTP interface has no active NetworkManager profile.
   ansible.builtin.fail:
     msg: "No NetworkManager profile is active on {{ ptp4l_ptp_iface }}. Configure one (e.g. with nmtui) first."
-  when: i226_nm_profile == ''
+  when:
+    - i226_nm_profile == ''
+    - i226_force_1gbps
 
 - name: Read current link settings from the NM profile.
   ansible.builtin.command: >-
@@ -27,14 +30,28 @@
     connection show "{{ i226_nm_profile }}"
   register: i226_nm_link
   changed_when: false
+  when: i226_nm_profile != ''
 
-- name: Force 1 Gbps full duplex in the NM profile.
-  ansible.builtin.command: >
+# i226_force_1gbps: true pins the link to 1 Gbps full duplex. false puts the
+# profile back to NetworkManager's defaults (auto-negotiate no, speed 0, duplex
+# unset), which leaves link settings to the driver: full autonegotiation,
+# including 2.5 Gbps. Either change reactivates the link once.
+- name: Set wanted i226 link settings.
+  ansible.builtin.set_fact:
+    i226_link_wanted: "{{ ['yes', '1000', 'full'] if i226_force_1gbps else ['no', '0', ''] }}"
+    i226_link_current: "{{ (i226_nm_link.stdout.split('\n') + ['', '', ''])[:3] | map('trim') | list }}"
+  when: i226_nm_profile != ''
+
+- name: Set i226 link speed in the NM profile.
+  ansible.builtin.command: >-
     nmcli connection modify "{{ i226_nm_profile }}"
-    802-3-ethernet.auto-negotiate yes
-    802-3-ethernet.speed 1000
-    802-3-ethernet.duplex full
-  when: i226_nm_link.stdout_lines != ['yes', '1000', 'full']
+    802-3-ethernet.auto-negotiate {{ i226_link_wanted[0] }}
+    802-3-ethernet.speed {{ i226_link_wanted[1] }}
+    802-3-ethernet.duplex "{{ i226_link_wanted[2] }}"
+  when:
+    - i226_nm_profile != ''
+    - i226_link_current != i226_link_wanted
+  changed_when: true
   notify:
     - Reactivate i226 connection
     - Restart ts2phc

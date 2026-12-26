@@ -25,7 +25,6 @@
 
     - name: Configure i226 Ethernet interface.
       ansible.builtin.include_tasks: tasks/i226.yml
-      when: i226_force_1gbps
 
     - name: Configure GPS.
       ansible.builtin.include_tasks: tasks/gps.yml
