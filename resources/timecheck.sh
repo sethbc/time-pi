@@ -634,6 +634,26 @@ if svc_check chrony "NTP server"; then
     fi
 
     # Refclocks: which are configured, and is each reachable / selected?
+    # refclock_noselect NAME [FILE...]: is the refclock with 'refid NAME' configured
+    # 'noselect' (monitor-only)? chrony shows those as '?', same as an unusable source,
+    # so go by the config rather than the state.
+    refclock_noselect() {
+      local name=$1 f files=(); shift
+      [ $# -gt 0 ] || set -- /etc/chrony/chrony.conf /etc/chrony/conf.d/*.conf
+      for f in "$@"; do [ -r "$f" ] && files+=("$f"); done  # awk stops at a missing file
+      [ ${#files[@]} -gt 0 ] || return 1
+      awk -v n="$name" '
+        $1 == "refclock" {
+          id = ""; ns = 0
+          for (i = 2; i <= NF; i++) {
+            if ($i ~ /^#/) break
+            if ($i == "refid" && i < NF) id = $(i + 1)
+            if ($i == "noselect") ns = 1
+          }
+          if (id == n && ns) found = 1
+        }
+        END { exit !found }' "${files[@]}" 2>/dev/null
+    }
     SEL_REF=""
     while read -r ms name stratum poll reach lastrx offset _; do
       mode=${ms:0:1}; state=${ms:1:1}; offset=${offset%%\[*}
@@ -649,6 +669,8 @@ if svc_check chrony "NTP server"; then
               NMEA*|GPS*) hint "gpsd SHM not feeding chrony: is gpsd running with the GPS fixed? gpsd must start before chrony reads SHM 0";;
               PHC*) hint "PHC refclock: check $PHC exists and ts2phc is locked";;
             esac
+          elif refclock_noselect "$name"; then
+            ok "refclock $name reachable, monitor-only (noselect; reach $reach, offset $offset)"
           else
             warn "refclock $name reachable but not selected (state '$state', reach $reach, offset $offset)"
             [ "$state" = 'x' ] && hint "'x' = falseticker: its time disagrees with the others; check offsets in 'chronyc sources -v'"
