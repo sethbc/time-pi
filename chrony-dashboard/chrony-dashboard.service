@@ -19,7 +19,14 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-ReadWritePaths=/run/chrony
+# chronyc needs to create its own socket next to chronyd's, in /run/chrony, to
+# read serverstats and clients (the NTP requests and clients charts). Make /run
+# writable, not /run/chrony itself: systemd deletes and recreates that folder
+# when chrony stops or fails to start, and a path listed here stays tied to the
+# folder that existed when this service started. The new one is then read-only
+# in here, chronyc falls back to UDP, and both charts go blank until this
+# service is restarted. File permissions still limit this user to /run/chrony.
+ReadWritePaths=/run
 
 [Install]
 WantedBy=multi-user.target
