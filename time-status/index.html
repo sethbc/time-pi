@@ -74,6 +74,7 @@ code { font-family: var(--mono); font-size: .9em; }
 .chart .head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; align-items: baseline; }
 .legend { display: flex; flex-wrap: wrap; gap: .2rem .9rem; font-size: .8rem; color: var(--muted); }
 .key { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: .35rem; border-radius: 1px; }
+.key.dash { height: 0; border-top: 2px dashed; border-radius: 0; }
 .plot { position: relative; height: 170px; margin-top: .3rem; transition: opacity .2s; }
 .plot.loading { opacity: .5; }
 .plot svg { display: block; overflow: visible; }
@@ -100,6 +101,20 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; }
 td.num, td .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 @media (max-width: 520px) { table { font-size: .8rem; } th, td { padding: .3rem .3rem; } .wide { display: none; } }
 .sw { display: inline-block; width: .6rem; height: .6rem; border-radius: 2px; margin-right: .45rem; vertical-align: baseline; }
+
+/* Detail sections: smaller charts, two to a row where there's room. */
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 1.75rem; }
+@media (min-width: 700px) {
+  .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid2 > .chart:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.grid2 .chart { margin: 1.1rem 0 .4rem; }
+.grid2 h3 { font-size: 1.15rem; }
+.grid2 .plot { height: 150px; }
+.tiles + .chart { margin-top: 1.25rem; }
+table.left th, table.left td { text-align: left; }
+table.left td:last-child { white-space: normal; width: 60%; }
+.scroll.tall { max-height: 21rem; overflow-y: auto; }
 
 .days { display: flex; gap: 2px; height: 26px; margin-top: 1rem; }
 .days span { flex: 1; border-radius: 2px; background: var(--none); }
@@ -132,7 +147,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   <div class="bar">
     <h2 id="offset-history">Offset history</h2>
     <div class="range" role="group" aria-label="History range">
-      <button data-r="1h">1h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
+      <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
     </div>
   </div>
   <div class="chart">
@@ -154,7 +169,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   <div class="bar">
     <h2 id="stability">Stability</h2>
     <div class="range" role="group" aria-label="History range">
-      <button data-r="1h">1h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
+      <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
     </div>
   </div>
   <div class="scroll"><table id="stats"></table></div>
@@ -172,7 +187,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   <div class="bar">
     <h2 id="satellites">Satellites</h2>
     <div class="range" role="group" aria-label="History range">
-      <button data-r="1h">1h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
+      <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
     </div>
   </div>
   <div class="scroll"><table id="constellations"></table></div>
@@ -186,6 +201,35 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
       <div class="scroll"><table id="galmon"></table></div>
     </details>
     <p class="muted small"><span id="galmon-sub"></span><br>Sources: <a href="https://galmon.eu">Galmon.eu GNSS monitoring project</a>, <a href="https://www.bipm.org/en/time-ftp/circular-t">BIPM Circular T</a></p>
+  </div>
+
+  <div id="detail" hidden>
+    <div class="bar">
+      <h2 id="system-clock">System clock (chrony)</h2>
+      <div class="range" role="group" aria-label="History range">
+        <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
+      </div>
+    </div>
+    <section class="tiles" id="tiles-chrony"></section>
+    <div id="charts-chrony"></div>
+
+    <div class="bar">
+      <h2 id="ntp-service">NTP service</h2>
+      <div class="range" role="group" aria-label="History range">
+        <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
+      </div>
+    </div>
+    <section class="tiles" id="tiles-ntp"></section>
+    <div id="charts-ntp"></div>
+
+    <div class="bar">
+      <h2 id="events">Events</h2>
+      <div class="range" role="group" aria-label="History range">
+        <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
+      </div>
+    </div>
+    <div class="scroll tall"><table id="events-table" class="left"></table></div>
+    <p class="muted small">Dashed lines on the charts mark these. Events are only recorded while this page's service is running.</p>
   </div>
 
   <footer>
@@ -241,6 +285,79 @@ const HELP = {
   sysUtc: "How far that system's time is from its own UTC realization, UTC(k), as the system broadcasts. Each uses a different lab's UTC, so they disagree by a few ns.",
   cirt: "True UTC minus the UTC this system broadcasts, worked out after the fact by BIPM from the world's time labs. From the latest monthly Circular T, which covers the month before.",
   sysGps: "How far that system's time is from GPS time, as broadcast. Receivers use this to mix constellations in one fix.",
+  sysTime: "How far the Pi's clock is right now from where chrony thinks it should be. Positive means ahead. chrony removes this gradually instead of jumping the clock.",
+  rms: "The typical size of the offsets chrony has measured lately (a long-run average).",
+  lastOff: "The offset chrony measured the last time it corrected the clock. Positive means the clock was ahead.",
+  interval: "How often chrony corrects the clock from its source.",
+  chronyFreq: "How fast or slow the Pi's own crystal runs if left alone. Negative means slow. chrony cancels this out all the time.",
+  resid: "The part of the frequency error chrony has measured but not applied yet. Should be near 0.",
+  skew: "How unsure chrony is about that frequency. Lower means it has settled.",
+  reference: "The source chrony is steering the Pi's clock from right now.",
+  combined: "reach shows whether the last 8 readings arrived, in octal (377 = all 8). combined is how many other sources chrony is averaging in with the reference.",
+  estErr: "chrony's own error bound for the source it follows.",
+  rdisp: "The worst-case error this server tells its NTP clients to allow for, built up since the last reading of the reference clock.",
+  rdelay: "The round-trip delay to the reference clock. Close to 0 here because the reference is on this machine.",
+  nmea: "The GPS receiver's serial time message compared with the Pi's clock. It arrives a steady few tens of ms late and is only watched, never used to set the clock.",
+  req: "NTP requests this server answered per second, averaged over 5 minutes.",
+  drop: "Requests chrony refused, usually from rate limiting. Should be 0.",
+  helper: "These numbers need chrony's admin access, which this page doesn't have. A small helper service reads them and passes on only the counts.",
+  active: "Different client addresses that asked for the time in the last hour.",
+  seen: "Every client address chrony has logged since it last started.",
+  netIn: "Bytes per second arriving on the Pi's network interfaces, all traffic included.",
+  netOut: "Bytes per second leaving the Pi's network interfaces, all traffic included.",
+  meas: "The offset exactly as measured at that source's last reading. Offset, next to it, is the same reading adjusted for every correction made to the clock since.",
+  lastrx: "How long ago chrony last got an answer from that source. A source with an old reading keeps showing its last offset.",
+};
+// Detail sections (DASH_DETAIL). kind: "signed" centers on 0, "pos" starts at 0, "auto" fits the data.
+// series: [history column, name, color, band-low column, band-high column, ±band column, false if never negative]
+const CHARTS = {
+  chrony: [
+    {id: "update-offset", wide: true, title: "Offset at each clock update", kind: "signed", unit: "s",
+     sub: "What chrony measured between the Pi's clock and its source each time it corrected the clock; band is min–max. RMS is its long-run average size.",
+     series: [["last", "Last offset", "--s1", "last_min", "last_max"], ["rms", "RMS offset", "--s2", null, null, null, false]]},
+    {id: "frequency", title: "Frequency", kind: "auto", unit: "ppm", signed: true,
+     help: "How fast or slow the Pi's own crystal runs, which chrony corrects for all the time. The level doesn't matter; it should move slowly and follow temperature.",
+     series: [["freq", "Frequency", "--s1"]]},
+    {id: "temperature", title: "Temperature", kind: "auto", unit: "°C",
+     help: "Pi CPU temperature. The crystal's frequency follows it, so this should mirror the frequency chart.",
+     series: [["temp", "SoC", "--s2"]]},
+    {id: "residual-frequency", title: "Residual frequency", kind: "signed", unit: "ppm",
+     help: "The part of the frequency error chrony hasn't applied yet. Should hover around 0.",
+     series: [["resid", "Residual", "--s1"]]},
+    {id: "skew", title: "Skew", kind: "pos", unit: "ppm",
+     help: "chrony's uncertainty about its own frequency estimate. Lower means it has settled; it jumps after a restart or a lost source.",
+     series: [["skew", "Skew", "--s1"]]},
+    {id: "root-distance", title: "Root delay and dispersion", kind: "pos", unit: "s",
+     help: "The error budget this server passes on to its NTP clients: delay to the reference clock, and the worst-case error built up since.",
+     series: [["rdisp", "Dispersion", "--s1"], ["rdelay", "Delay", "--s2"]]},
+    {id: "estimated-error", title: "Estimated error", kind: "pos", unit: "s",
+     help: "chrony's error bound for the source it follows. Gaps mean no source was selected.",
+     series: [["err", "Selected source", "--s1"]]},
+    {id: "source-selected", title: "Source selected", kind: "pos", unit: "%", top: 100, scale: 100,
+     help: "Share of the time chrony had a source selected. Anything under 100% is time spent coasting on the Pi's own crystal.",
+     series: [["sel", "Selected", "--s3"]]},
+    {id: "sources-combined", title: "Sources combined", kind: "pos", unit: "",
+     help: "How many other sources chrony was averaging in with the one it follows. 0 means it follows the reference alone, which is normal when the others are compare-only.",
+     series: [["combined", "Combined", "--s7"]]},
+    {id: "nmea-offset", title: "NMEA offset", kind: "auto", unit: "s", signed: true,
+     help: "The GPS receiver's serial time message against the Pi's clock; band is ± its standard deviation. It is late by a steady few tens of ms and never used to set the clock, but a drift here points at the receiver.",
+     series: [["nmea", "NMEA", "--s4", null, null, "nmea_sd"]]},
+  ],
+  ntp: [
+    {id: "ntp-requests", title: "NTP requests", kind: "pos", unit: "/s",
+     help: "NTP requests answered and dropped, from chrony's counters. Drops should stay at 0; anything else is rate limiting or overload.",
+     series: [["req", "Answered", "--s1"], ["drop_rate", "Dropped", "--s8"]]},
+    {id: "ntp-clients", title: "NTP clients", kind: "pos", unit: "",
+     help: "Distinct client addresses in chrony's log. Seen is everyone since chrony last started; active is those heard from in the last hour.",
+     series: [["clients", "Seen", "--s1"], ["active", "Active", "--s3"]]},
+    {id: "network", title: "Network throughput", kind: "pos", unit: "B/s",
+     help: "Bytes in and out of the Pi's network interfaces. A burst of NTP clients shows up here too: each exchange is about 90 bytes each way.",
+     series: [["rx", "In", "--s1"], ["tx", "Out", "--s2"]]},
+  ],
+};
+const EVENTS = {
+  reboot: ["Reboot", "--bad"], "chrony restart": ["chrony restarted", "--warn"], "clock step": ["Clock stepped", "--warn"],
+  source: ["Source changed", "--s1"], status: ["Status changed", "--s7"],
 };
 const peerSlot = {};  // name -> fixed color slot for this page session
 let range = "24h", status = null, history = null, clockOffset = 0, bestRtt = Infinity;
@@ -259,6 +376,15 @@ function si(sec, signed) {
 }
 function liveOff(sec) {  // servo offsets are whole ns
   return Math.abs(sec) < 1e-6 ? (sec >= 5e-10 ? "+" : "") + Math.round(sec * 1e9).toString().replace("-", "−") + " ns" : si(sec, true);
+}
+const BYTES = a => a >= 1e6 ? [1e-6, "MB/s"] : a >= 1e3 ? [1e-3, "kB/s"] : [1, "B/s"];
+function fmtNum(v, unit) { return (unit === "ppm" ? (+v.toFixed(3) ? v.toFixed(3) : "0.000") : String(+v.toPrecision(3))).replace("-", "−"); }  // chrony gives ppm to 3 places
+// A value with its unit: "s" scales to ns…s and "B/s" to kB/s and MB/s; any other unit is shown as given.
+function fmtVal(v, unit, signed) {
+  if (v == null || !isFinite(v)) return "—";
+  if (unit === "s") return si(v, signed);
+  const [m, u] = unit === "B/s" ? BYTES(Math.abs(v)) : [1, unit];
+  return (signed && v > 0 ? "+" : "") + fmtNum(v * m, u) + (u === "%" ? u : u && " " + u);
 }
 const goodPeers = peers => peers.filter(p => p.mode === "^" && p.offset != null && p.reach !== "0" && p.state !== "x");
 function median(peers) {
@@ -390,14 +516,16 @@ function slotFor(name) {
 }
 function renderPeers(peers) {
   const STATE = {"*": "selected", "+": "combined", "-": "not combined", "?": "unusable or compare-only (noselect)", "x": "falseticker", "~": "too variable"};
-  const rows = [row(["Source", tip("St", HELP.st), tip("Reach", HELP.reach), el("th", {class: "wide"}, tip("Poll", HELP.poll)), tip("Offset", HELP.peerOff), el("th", {class: "wide"}, tip("±Error", HELP.err)), tip("σ", HELP.peerSd)], true)];
+  const rx = peers.some(p => "lastrx" in p);  // only sent with the detail sections on
+  const rows = [row(["Source", tip("St", HELP.st), tip("Reach", HELP.reach), el("th", {class: "wide"}, tip("Poll", HELP.poll)), ...(rx ? [el("th", {class: "wide"}, tip("Last rx", HELP.lastrx))] : []), tip("Offset", HELP.peerOff), ...(rx ? [el("th", {class: "wide"}, tip("Measured", HELP.meas))] : []), el("th", {class: "wide"}, tip("±Error", HELP.err)), tip("σ", HELP.peerSd)], true)];
   for (const p of peers) {
     const sw = p.mode === "^" ? el("span", {class: "sw", style: `background:var(${slotFor(p.name)})`}) : el("span", {class: "sw"});
     rows.push(row([el("td", {title: STATE[p.state] ?? p.state}, sw, el("span", {class: "num"}, p.state + " "), p.name),
                    numCell(p.stratum), numCell(p.reach), el("td", {class: "num wide"}, p.poll >= 0 ? 2 ** p.poll + "s" : (2 ** p.poll).toFixed(2) + "s"),
-                   numCell(si(p.offset, true)), el("td", {class: "num wide"}, si(p.err)), numCell(si(p.sd))]));
+                   ...(rx ? [el("td", {class: "num wide"}, dur(p.lastrx))] : []),
+                   numCell(si(p.offset, true)), ...(rx ? [el("td", {class: "num wide"}, si(p.meas, true))] : []), el("td", {class: "num wide"}, si(p.err)), numCell(si(p.sd))]));
   }
-  if (rows.length === 1) rows.push(row([el("td", {colspan: 7, class: "muted"}, "No sources reported by chrony")]));
+  if (rows.length === 1) rows.push(row([el("td", {colspan: 9, class: "muted"}, "No sources reported by chrony")]));
   $("peers").replaceChildren(...rows);
 }
 
@@ -418,30 +546,58 @@ function axisMax(series) {
   }
   return max;
 }
-function plot(box, series, x0, x1) {
-  const W = Math.max(260, box.clientWidth), H = box.clientHeight, L = 58, Rt = 6, T = 6, B = 20;
-  const max = axisMax(series);
-  if (!max) { box.replaceChildren(el("div", {class: "empty"}, "No data yet")); return; }
-  const [m, unit] = unitFor(max), top = niceCeil(max * m) / m;
-  const X = t => L + (t - x0) / (x1 - x0) * (W - L - Rt), Y = v => T + (top - v) / (2 * top) * (H - T - B);
+function niceStep(x) { const p = 10 ** Math.floor(Math.log10(x)), f = x / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; }
+// Lowest and highest value to fit on a chart that doesn't start at 0. As in axisMax, a few stray points don't count.
+function autoRange(series) {
+  const v = series.flatMap(s => s.pts.flatMap(p => p.slice(1).filter(x => x != null))).sort((a, b) => a - b), n = v.length;
+  if (!n) return null;
+  const k = n >= 10 ? Math.max(1, Math.floor(n * 0.02)) : 0, reach = 3 * (v[n - 1 - k] - v[k]);
+  let a = reach ? v.find(x => x >= v[k] - reach) : v[0], b = reach ? v.findLast(x => x <= v[n - 1 - k] + reach) : v[n - 1];
+  if (a === b) { const pad = Math.abs(a) * 0.01 || 1; a -= pad; b += pad; }
+  return [a, b];
+}
+// o.kind: "signed" (default) centers the axis on 0, "pos" starts it at 0, "auto" fits it to the data.
+// o.unit: "s" (default) scales to ns…s and "B/s" to kB/s and MB/s; any other is shown as given.
+// o.top fixes the top of a "pos" axis; o.events are [time, kind, detail] to mark with dashed lines.
+function plot(box, series, x0, x1, o = {}) {
+  const kind = o.kind ?? "signed", unit = o.unit ?? "s", signed = o.signed ?? kind === "signed", events = (o.events ?? []).filter(e => e[0] >= x0 && e[0] <= x1);
+  const W = Math.max(260, box.clientWidth), H = box.clientHeight, L = o.left ?? 58, Rt = 6, T = 6, B = 20;
+  const auto = kind === "auto" && autoRange(series), max = o.top ?? axisMax(series);
+  if (kind === "auto" ? !auto : kind === "pos" ? !series.some(s => s.pts.length) : !max) { box.replaceChildren(el("div", {class: "empty"}, "No data yet")); return; }
+  const scaleOf = a => unit === "s" ? unitFor(a) : unit === "B/s" ? BYTES(a) : [1, unit];
+  let lo, hi, ticks, m, u;
+  if (kind === "signed") {
+    [m, u] = scaleOf(max);
+    hi = niceCeil(max * m) / m; lo = -hi; ticks = [lo, lo / 2, 0, hi / 2, hi];
+  } else {
+    const [a, b] = auto || [0, max || (unit === "s" ? 1e-6 : 1)];
+    [m, u] = scaleOf(Math.max(Math.abs(a), Math.abs(b)));
+    const step = niceStep((b - a) * m / 4) / m;
+    lo = Math.floor(a / step + 1e-9) * step; hi = o.top ?? Math.ceil(b / step - 1e-9) * step;
+    ticks = Array.from({length: Math.round((hi - lo) / step) + 1}, (_, i) => lo + i * step);
+  }
+  const val = v => fmtVal(v, unit, signed);
+  const X = t => L + (t - x0) / (x1 - x0) * (W - L - Rt), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
   svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const add = (tag, a, text) => { const n = document.createElementNS(ns, tag); for (const k in a) n.setAttribute(k, a[k]); if (text != null) n.textContent = text; svg.append(n); return n; };
-  for (const v of [-top, -top / 2, 0, top / 2, top]) {
-    add("line", {x1: L, x2: W - Rt, y1: Y(v), y2: Y(v), stroke: cssVar(v ? "--line" : "--zero"), "stroke-width": 1});
-    add("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end", class: "axis"}, v ? (v > 0 ? "+" : "") + String(+(v * m).toPrecision(3)).replace("-", "−") + " " + unit : "0");
+  for (const v of ticks) {
+    const zero = Math.abs(v) < (hi - lo) * 1e-9, n = String(+(v * m).toPrecision(kind === "signed" ? 3 : 10)).replace("-", "−");
+    add("line", {x1: L, x2: W - Rt, y1: Y(v), y2: Y(v), stroke: cssVar(zero ? "--zero" : "--line"), "stroke-width": 1});
+    add("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end", class: "axis"}, zero ? "0" : (signed && v > 0 ? "+" : "") + n + (u === "%" ? u : u && " " + u));
   }
-  const span = x1 - x0, ticks = W < 520 ? 2 : 4;
+  const span = x1 - x0, xticks = W < 520 ? 2 : 4;
   const fmt = span <= 86400 ? {hour: "2-digit", minute: "2-digit", hourCycle: "h23"} : {month: "short", day: "numeric"};
-  for (let i = 0; i <= ticks; i++) {
-    const t = x0 + span * i / ticks;
-    add("text", {x: X(t), y: H - 4, "text-anchor": i ? i === ticks ? "end" : "middle" : "start", class: "axis"}, new Date(t * 1000).toLocaleString(undefined, fmt));
+  for (let i = 0; i <= xticks; i++) {
+    const t = x0 + span * i / xticks;
+    add("text", {x: X(t), y: H - 4, "text-anchor": i ? i === xticks ? "end" : "middle" : "start", class: "axis"}, new Date(t * 1000).toLocaleString(undefined, fmt));
   }
   const segments = s => { const out = []; let cur = []; for (const p of s.pts) { if (cur.length && p[0] - cur[cur.length - 1][0] > s.gap) { out.push(cur); cur = []; } cur.push(p); } if (cur.length) out.push(cur); return out; };
   const clip = add("clipPath", {id: box.id + "-clip"}), area = document.createElementNS(ns, "rect");
   for (const [k, v] of Object.entries({x: L, y: T - 1, width: W - L, height: H - T - B + 2})) area.setAttribute(k, v);
   clip.append(area);
   const inPlot = {"clip-path": `url(#${box.id}-clip)`};
+  for (const e of events) add("line", {x1: X(e[0]), x2: X(e[0]), y1: T, y2: H - B, stroke: cssVar(EVENTS[e[1]]?.[1] ?? "--muted"), "stroke-width": 1, "stroke-dasharray": "3 3"});
   for (const s of series) {
     const color = cssVar(s.color);
     for (const seg of segments(s)) {
@@ -452,17 +608,17 @@ function plot(box, series, x0, x1) {
   }
   // Spikes past the axis: an arrow at the edge, labeled with the peak. Neighbors share one.
   for (const dir of [1, -1]) {
-    const spikes = [];
+    const spikes = [], edge = dir > 0 ? hi : lo;
     const over = series.flatMap(s => s.pts.map(p => [X(p[0]), dir * Math.max(...p.slice(1).filter(v => v != null).map(v => dir * v)), s.color]))
-      .filter(([, v]) => dir * v > top).sort((a, b) => a[0] - b[0]);
-    for (const o of over) {
+      .filter(([, v]) => dir * v > dir * edge + (hi - lo) * 1e-9).sort((a, b) => a[0] - b[0]);
+    for (const p of over) {
       const last = spikes[spikes.length - 1];
-      if (!last || o[0] - last.end > 12) spikes.push({end: o[0], peak: o});
-      else { last.end = o[0]; if (dir * o[1] > dir * last.peak[1]) last.peak = o; }
+      if (!last || p[0] - last.end > 12) spikes.push({end: p[0], peak: p});
+      else { last.end = p[0]; if (dir * p[1] > dir * last.peak[1]) last.peak = p; }
     }
     let labelEnd = -Infinity;
     for (const {peak: [x, v, color]} of spikes) {
-      const y = Y(dir * top), text = si(v, true), w = text.length * 7 + 8, left = x + w > W - Rt;
+      const y = Y(edge), text = val(v), w = text.length * 7 + 8, left = x + w > W - Rt;
       add("path", {d: `M${x},${y}l-5,${dir * 8}h10z`, fill: cssVar(color)});
       if ((left ? x - w : x) < labelEnd) continue;  // no room; the tooltip still has it
       add("text", {x: x + (left ? -8 : 8), y: y + (dir > 0 ? 10 : -2), "text-anchor": left ? "end" : "start", class: "axis spike"}, text);
@@ -475,18 +631,19 @@ function plot(box, series, x0, x1) {
   svg.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
   svg.addEventListener("pointermove", ev => {
     const x = ev.offsetX; if (x < L) return;
-    const t = x0 + (x - L) / (W - L - Rt) * span, lines = [];
+    const t = x0 + (x - L) / (W - L - Rt) * span, lines = [], near = events.filter(e => Math.abs(X(e[0]) - x) <= 5);
     for (const s of series) {
       let best = null;
       for (const p of s.pts) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
       if (best && Math.abs(best[0] - t) <= s.gap / 2) lines.push([s, best]);
     }
-    if (!lines.length) { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; return; }
-    const tx = X(lines[0][1][0]);
+    if (!lines.length && !near.length) { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; return; }
+    const at = lines.length ? lines[0][1][0] : near[0][0], tx = X(at);
     cross.setAttribute("x1", tx); cross.setAttribute("x2", tx); cross.setAttribute("visibility", "visible");
-    tip.replaceChildren(el("div", {class: "t"}, new Date(lines[0][1][0] * 1000).toLocaleString(undefined, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23"})),
-      ...lines.map(([s, p]) => el("div", {}, el("span", {class: "key", style: `background:${cssVar(s.color)}`}), el("b", {}, si(p[1], true)), " ", s.name,
-        s.band && p[2] != null ? el("span", {class: "t"}, ` (${si(p[2], true)} … ${si(p[3], true)})`) : "")));
+    tip.replaceChildren(el("div", {class: "t"}, new Date(at * 1000).toLocaleString(undefined, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", ...(span <= 3600 ? {second: "2-digit"} : {}), hourCycle: "h23"})),
+      ...lines.map(([s, p]) => el("div", {}, el("span", {class: "key", style: `background:${cssVar(s.color)}`}), el("b", {}, fmtVal(p[1], unit, s.signed ?? signed)), " ", s.name,
+        s.band && p[2] != null ? el("span", {class: "t"}, ` (${val(p[2])} … ${val(p[3])})`) : "")),
+      ...near.map(e => el("div", {}, el("span", {class: "key dash", style: `color:${cssVar(EVENTS[e[1]]?.[1] ?? "--muted")}`}), eventText(e))));
     tip.style.display = "block";
     const w = tip.offsetWidth;
     tip.style.left = Math.min(Math.max(0, tx + 12 + w > W ? tx - w - 12 : tx + 12), W - w) + "px";
@@ -554,16 +711,71 @@ function legend(id, series) {
 function renderHistory() {
   if (!history) return;
   const h = history, step = h.step;
-  const servo = Object.entries(SERVO).filter(([k]) => h.servo[k]).map(([k, [name, color]]) => ({name, color, pts: h.servo[k], band: true, gap: step * 1.5}));
-  plot($("plot-servo"), servo, h.since, h.now);
+  const servo = Object.entries(SERVO).filter(([k]) => h.servo[k]).map(([k, [name, color]]) => ({name, color, pts: h.servo[k], band: true, gap: Math.max(step * 1.5, 90)}));  // rows may be a minute apart
+  plot($("plot-servo"), servo, h.since, h.now, {events: h.events});
   legend("legend-servo", servo.length > 1 ? servo : []);
   const falsetickers = new Set((status?.peers ?? []).filter(p => p.state === "x").map(p => p.name));
   const peers = Object.entries(h.peers).filter(([name, pts]) => pts.length && !falsetickers.has(name)).map(([name, pts]) => ({name, color: slotFor(name), pts, gap: Math.max(step * 4, 2400)}));
-  plot($("plot-peers"), peers, h.since, h.now);
+  plot($("plot-peers"), peers, h.since, h.now, {events: h.events});
   legend("legend-peers", peers);
   const galmon = GALMON.filter(([, , k]) => k !== "bds_utc" && h.galmon?.[k]?.length).map(([name, c, k]) => ({name, color: GNSS_COLOR[c], pts: h.galmon[k], gap: Math.max(step * 1.5, 2700), step: true}));  // broadcast values hold until the next upload
   plot($("plot-galmon"), galmon, h.since, h.now);
   legend("legend-galmon", galmon);
+  if (h.detail) renderDetailHistory(h);
+}
+
+// --- detail sections: chrony's own view, NTP load, events ---
+function buildCharts() {
+  for (const [group, charts] of Object.entries(CHARTS)) {
+    const grid = el("div", {class: "grid2"});
+    for (const c of charts) {
+      const node = el("div", {class: "chart"},
+        el("div", {class: "head"}, el("h3", {id: c.id}, c.help ? tip(c.title, c.help) : c.title), el("div", {class: "legend", id: "legend-" + c.id})),
+        c.sub ? el("div", {class: "muted small"}, c.sub) : "", el("div", {class: "plot", id: "plot-" + c.id}));
+      (c.wide ? $("charts-" + group) : grid).append(node);
+    }
+    $("charts-" + group).append(grid);
+  }
+}
+function renderDetail(s) {
+  const d = s.detail;
+  $("detail").hidden = !d;
+  if (!d) return;
+  const t = d.track ?? {}, n = d.ntp, net = d.net ?? {}, ppm = (v, signed) => fmtVal(v, "ppm", signed);
+  $("tiles-chrony").replaceChildren(
+    tile("System time", si(t.sys == null ? null : -t.sys, true), "RMS offset " + si(t.rms), HELP.sysTime, HELP.rms),
+    tile("Last offset", si(t.last, true), t.interval != null ? `updated every ${fmtNum(t.interval)} s` : "\u00a0", HELP.lastOff, t.interval != null && HELP.interval),
+    tile("Frequency", ppm(t.freq, true), "residual " + ppm(t.resid, true), HELP.chronyFreq, HELP.resid),
+    tile("Skew", ppm(t.skew), "frequency uncertainty", HELP.skew),
+    tile("Reference", t.ref ?? (d.track ? "None" : "—"), t.ref ? `reach ${t.reach} · ${t.combined} combined` : d.track ? "coasting on the Pi's crystal" : "chrony not responding", HELP.reference, t.ref && HELP.combined),
+    tile("Estimated error", si(t.err), "bound on the reference", HELP.estErr),
+    tile("Root dispersion", si(t.rdisp), "root delay " + si(t.rdelay), HELP.rdisp, HELP.rdelay),
+    tile("NMEA offset", si(t.nmea, true), t.nmea != null ? "σ " + si(t.nmea_sd) : "no NMEA source", HELP.nmea, t.nmea != null && HELP.peerSd));
+  $("tiles-ntp").replaceChildren(
+    tile("Requests", fmtVal(n?.req, "/s"), n ? "dropped " + fmtVal(n.drop, "/s") : "stats helper not running", HELP.req, n ? HELP.drop : HELP.helper),
+    tile("Active clients", n ? String(n.active) : "—", n ? `${n.clients} seen since chrony started` : "\u00a0", HELP.active, n && HELP.seen),
+    tile("Network in", fmtVal(net.rx, "B/s"), "5 min average", HELP.netIn),
+    tile("Network out", fmtVal(net.tx, "B/s"), "5 min average", HELP.netOut));
+}
+function eventText([, kind, detail]) { return (EVENTS[kind]?.[0] ?? kind) + (detail ? ": " + detail : ""); }
+function renderEvents(events) {
+  const when = {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"};
+  const rows = [row(["When", "Event", "Detail"], true)];
+  for (const e of events)
+    rows.push(row([el("td", {class: "num"}, new Date(e[0] * 1000).toLocaleString(undefined, when)),
+                   el("td", {}, el("span", {class: "key dash", style: `color:var(${EVENTS[e[1]]?.[1] ?? "--muted"})`}), EVENTS[e[1]]?.[0] ?? e[1]), e[2]]));
+  if (!events.length) rows.push(row([el("td", {colspan: 3, class: "muted"}, "Nothing recorded in this range")]));
+  $("events-table").replaceChildren(...rows);
+}
+function renderDetailHistory(h) {
+  const d = h.detail, col = Object.fromEntries(d.cols.map((c, i) => [c, i])), gap = Math.max(h.step * 1.5, 90);
+  for (const c of Object.values(CHARTS).flat()) {
+    const series = c.series.map(([key, name, color, lo, hi, sd, signed]) => ({name, color, gap, signed, band: !!(lo || sd), pts: d.rows.filter(r => r[col[key]] != null).map(r => { const v = r[col[key]] * (c.scale ?? 1);
+          return lo ? [r[0], v, r[col[lo]], r[col[hi]]] : sd ? [r[0], v, v - (r[col[sd]] ?? 0), v + (r[col[sd]] ?? 0)] : [r[0], v]; })}));
+    plot($("plot-" + c.id), series, h.since, h.now, {...c, left: 72, events: h.events});
+    legend("legend-" + c.id, series.length > 1 ? series : []);
+  }
+  renderEvents(h.events);
 }
 
 // --- data ---
@@ -576,16 +788,16 @@ async function loadStatus() {
     status = s;
     $("status").className = "pill " + s.status;
     $("status-text").textContent = s.status_text;
-    renderTiles(s); renderStats(s.stats); renderAdev(); renderConstellations(s); renderGalmon(s); renderPeers(s.peers); renderFooter(s);
+    renderTiles(s); renderStats(s.stats); renderAdev(); renderConstellations(s); renderGalmon(s); renderPeers(s.peers); renderFooter(s); renderDetail(s);
   } catch (e) {
     $("status").className = "pill bad";
     $("status-text").textContent = "Status unavailable";
   }
   clockSub();
 }
-async function loadHistory() {
+async function loadHistory(quiet) {  // quiet: a routine refresh, so don't dim the charts
   lastHistory = Date.now();
-  for (const p of document.querySelectorAll(".plot")) p.classList.add("loading");
+  if (!quiet) for (const p of document.querySelectorAll(".plot")) p.classList.add("loading");
   try { history = await (await fetch("/api/history?range=" + range)).json(); renderHistory(); } catch (e) {}
   for (const p of document.querySelectorAll(".plot")) p.classList.remove("loading");
 }
@@ -613,6 +825,7 @@ let resizeTimer;
 const redraw = () => { renderHistory(); renderAdev(true); };
 addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 150); });
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+buildCharts();
 for (const h of document.querySelectorAll("h2[id], h3[id]"))
   h.append(el("a", {class: "anchor", href: "#" + h.id, "aria-label": "Link to " + h.textContent}, "#"));
 // Charts and tables change the layout once loaded, so jump to a linked heading again.
@@ -622,7 +835,7 @@ function poll() {
   if (document.hidden) return;
   const now = Date.now();
   if (now - lastStatus >= STATUS_MS) loadStatus();
-  if (now - lastHistory >= HISTORY_MS) loadHistory();
+  if (now - lastHistory >= (range === "10m" || range === "30m" ? STATUS_MS : HISTORY_MS)) loadHistory(true);
 }
 setInterval(poll, 5000);
 document.addEventListener("visibilitychange", poll);

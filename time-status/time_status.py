@@ -5,6 +5,7 @@ Python 3 stdlib only. See README.md for setup, data sources and security notes.
 """
 
 import base64
+import collections
 import email.utils
 import hashlib
 import html
@@ -38,8 +39,10 @@ ADEV_BRIDGE = 10    # missing minutes bridged by holding the last frequency, ins
 MAX_CONN = 32       # concurrent HTTP connections; extras are dropped
 MAX_LINE = 1 << 16  # longest gpsd line accepted
 MAX_SATS = 256
-WINDOWS = {"1h": 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
-HISTORY_QUERIES = {f"range={k}": v for k, v in WINDOWS.items()}
+BUCKET = 30         # seconds of servo and chrony history per stored row
+WINDOWS = {"1h": 3600, "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}  # the stability table's columns
+RANGES = {"10m": 600, "30m": 1800, "1h": 3600, "6h": 6 * 3600, **WINDOWS}  # what the charts can show
+HISTORY_QUERIES = {f"range={k}": v for k, v in RANGES.items()}
 GNSS_IDS = range(8)
 GALMON_URL = os.environ.get("DASH_GALMON_URL", "https://galmon.eu/svs.json")
 GALMON_EVERY = 900  # seconds; svs.json is ~420 KB uncompressed and the broadcast offsets change every few hours at most
@@ -56,9 +59,31 @@ OFFSET_RE = re.compile(r"offset\s+(-?\d{1,12})\s+s([0-2])\s+freq\s+([+-]?\d{1,12
 SERVO_SRC = {"ts2phc": "phc", "phc2sys": "sys"}
 HOSTNAME_RE = re.compile(r"[A-Za-z0-9.-]{1,64}")
 
+# Detail sections (DASH_DETAIL=1): chrony's tracking values, NTP load, network throughput and an event log.
+# They say more about the host than a public page should, so they are off unless asked for.
+DETAIL = os.environ.get("DASH_DETAIL", "").lower() in ("1", "true", "yes", "on")
+NTP_STATS = os.environ.get("DASH_NTP_STATS", "/run/time-status-ntp/stats.json")  # left by the --ntp-stats helper
+NET_IFACES = os.environ.get("DASH_IFACE", "").replace(",", " ").split()  # empty: every interface except lo
+CLIENT_ACTIVE = 3600  # seconds since a client's last request for it to count as active
+RATE_WINDOW = 300     # seconds the live request and throughput rates are averaged over
+GRACE = 90            # seconds after start before a status change is logged as an event
+START = time.time()
+# `chronyc -c tracking` fields 4-12, in order.
+TRACK_KEYS = ("sys", "last", "rms", "freq", "resid", "skew", "rdelay", "rdisp", "interval")
+DETAIL_MEANS = ("sel", "combined", "last", "rms", "freq", "resid", "skew", "rdelay", "rdisp", "err", "nmea", "nmea_sd",
+                "temp")
+DETAIL_COLS = ("sel", "combined", "last", "last_min", "last_max", "rms", "freq", "resid", "skew", "rdelay", "rdisp",
+               "err", "nmea", "nmea_sd", "req", "drop_rate", "clients", "active", "rx", "tx", "temp")
+STARTING_RE = re.compile(r"chronyd version \S+ starting")
+STEPPED_RE = re.compile(r"System clock was stepped by (-?\d{1,9}\.\d{1,9}) seconds")
+SELECTED_RE = re.compile(r"Selected source (\S{1,64})")
+
 lock = threading.Lock()
-live = {"gnss": {}, "sats": [], "servo": {}, "chrony": None, "peers": [], "adev": {}, "galmon": {}, "cirt": None}
-acc = {}  # (minute, src) -> per-minute servo accumulator
+live = {"gnss": {}, "sats": [], "servo": {}, "chrony": None, "peers": [], "adev": {}, "galmon": {}, "cirt": None,
+        "detail": None}
+acc = {}  # (bucket start, src) -> servo accumulator for that BUCKET
+# Detail state: per-bucket accumulators, counter windows for live rates, and what the last event said.
+det = {"acc": {}, "ntp": collections.deque(), "net": collections.deque(), "selected": None, "status": None}
 db_lock = threading.Lock()
 cache = {}  # precomputed by refresher()
 state = {"db": None, "page": b"", "csp": ""}
@@ -126,27 +151,56 @@ def gpsd_reader():
 
 
 def journal_reader():
-    """Follow ts2phc/phc2sys servo lines from the journal."""
+    """Follow ts2phc/phc2sys servo lines from the journal, and chronyd's own lines for the event log."""
     cmd = ["journalctl", "-f", "-n", "0", "-o", "json", "--output-fields=MESSAGE,SYSLOG_IDENTIFIER",
-           "-u", "ts2phc", "-u", "phc2sys"]
+           "-u", "ts2phc", "-u", "phc2sys"] + (["-u", "chrony"] if DETAIL else [])
     while True:
         try:
             with subprocess.Popen(cmd, stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True) as p:
                 for line in p.stdout:
                     try:
-                        e = json.loads(line)
-                    except ValueError:
+                        handle_journal(json.loads(line))
+                    except (ValueError, sqlite3.Error):
                         continue
-                    if not isinstance(e, dict):
-                        continue
-                    src, msg = SERVO_SRC.get(e.get("SYSLOG_IDENTIFIER")), e.get("MESSAGE")
-                    m = OFFSET_RE.search(msg) if src and isinstance(msg, str) else None
-                    if m:
-                        record(src, int(m[1]), int(m[2]), int(m[3]))
             log(f"journalctl exited ({p.returncode})")
         except OSError as e:
             log(f"journalctl: {e}")
         time.sleep(5)
+
+
+def handle_journal(e):
+    if not isinstance(e, dict) or not isinstance(e.get("MESSAGE"), str):
+        return
+    ident, msg = e.get("SYSLOG_IDENTIFIER"), e["MESSAGE"]
+    if ident == "chronyd":
+        chrony_event(msg)
+    elif ident in SERVO_SRC and (m := OFFSET_RE.search(msg)):
+        record(SERVO_SRC[ident], int(m[1]), int(m[2]), int(m[3]))
+
+
+def chrony_event(msg):
+    """Log chronyd's restarts, clock steps and changes of selected source."""
+    if STARTING_RE.search(msg):
+        add_event("chrony restart")
+    elif m := STEPPED_RE.search(msg):
+        add_event("clock step", f"{float(m[1]):+.6f} s")
+    elif "no selectable sources" in msg:
+        with lock:
+            det["selected"] = ""
+        add_event("source", "none selectable")
+    elif m := SELECTED_RE.search(msg):
+        name = lan_safe(m[1])
+        with lock:
+            prev, det["selected"] = det["selected"], name
+        if prev not in (None, name):  # None: not known yet, so not a change
+            add_event("source", f"{prev} to {name}" if prev else name)
+
+
+def lan_safe(addr):
+    try:
+        return "LAN server" if ipaddress.ip_address(addr).is_private else addr
+    except ValueError:
+        return addr
 
 
 def record(src, offset_ns, servo_state, freq_ppb, via=None):
@@ -154,7 +208,7 @@ def record(src, offset_ns, servo_state, freq_ppb, via=None):
     with lock:
         live["servo"][src] = {"offset": offset_ns * 1e-9, "state": servo_state, "freq": freq_ppb, "ts": now,
                               "via": via or src}
-        a = acc.setdefault((int(now) // 60 * 60, src),
+        a = acc.setdefault((int(now) // BUCKET * BUCKET, src),
                            {"total": 0, "n": 0, "sum": 0.0, "sumsq": 0.0, "min": None, "max": None, "freq": 0.0})
         a["total"] += 1
         if servo_state == 2:  # only locked samples count toward statistics
@@ -262,10 +316,11 @@ def refid_name(refid, name):
 
 
 def poll_chrony():
+    """(tracking summary, sources, tracking values for the detail sections); (None, [], None) if chrony is down."""
     try:
         t = chronyc("tracking")[0]
         tracking = {"ref": refid_name(t[0], t[1])[:16], "stratum": int(t[2]), "leap": t[13][:16]}
-        freq_ppm = finite(t[7])
+        track = dict(zip(TRACK_KEYS, map(finite, t[4:13])))
         stats = {r[0]: r for r in chronyc("sourcestats") if len(r) >= 8}
         rows = [r for r in chronyc("sources")[:32] if len(r) >= 10]
         peers = []
@@ -274,12 +329,155 @@ def poll_chrony():
             peers.append({"mode": r[0][:1], "state": r[1][:1], "addr": r[2][:64], "name": label, "stratum": int(r[3]),
                           "poll": int(r[4]), "reach": r[5][:3],
                           "lastrx": int(r[6]) if r[6].isdigit() else 1 << 31,
-                          "offset": finite(r[7]), "err": finite(r[9]),
+                          "offset": finite(r[7]), "meas": finite(r[8]), "err": finite(r[9]),
                           "sd": finite(st[7]) if st else None})
+        sel, nmea = next((p for p in peers if p["state"] == "*"), None), stats.get("NMEA")
+        track.update(sel=float(bool(sel)), combined=float(sum(1 for p in peers if p["state"] == "+")),
+                     err=sel["err"] if sel else None, ref=sel["name"] if sel else None,
+                     reach=sel["reach"] if sel else None,
+                     nmea=finite(nmea[6]) if nmea else None, nmea_sd=finite(nmea[7]) if nmea else None)
     except (OSError, subprocess.SubprocessError, IndexError, ValueError) as e:
         log(f"chronyc: {e}")
         return None, [], None
-    return tracking, peers, freq_ppm
+    return tracking, peers, track
+
+
+def admin_chronyc(*args):
+    """chronyc over chronyd's admin socket; only chrony's own user (or root) may use it. Raises if refused."""
+    out = subprocess.run(["chronyc", "-c", *args], capture_output=True, text=True, timeout=5, check=True,
+                         stdin=subprocess.DEVNULL).stdout
+    return [line.split(",") for line in out.splitlines() if line]
+
+
+def ntp_stats_writer():
+    """The --ntp-stats helper: leave request and client counts where the status page can read them.
+
+    `serverstats` and `clients` need chronyd's admin socket. This runs as chrony's user in a unit of its own,
+    so the process serving HTTP never holds that access. Only counts are written, never client addresses.
+    """
+    while True:
+        try:
+            stats = admin_chronyc("serverstats")[0]
+            last = [finite(r[5]) for r in admin_chronyc("-n", "clients")
+                    if len(r) >= 6 and r[0] not in ("127.0.0.1", "::1") and r[1].isdigit() and int(r[1]) > 0]
+            out = {"ts": time.time(), "rx": int(stats[0]), "drop": int(stats[1]), "clients": len(last),
+                   "active": sum(1 for age in last if age is not None and age <= CLIENT_ACTIVE)}
+            with open(NTP_STATS + ".tmp", "w", encoding="ascii") as f:
+                json.dump(out, f)
+            os.replace(NTP_STATS + ".tmp", NTP_STATS)
+        except (OSError, subprocess.SubprocessError, IndexError, ValueError) as e:
+            log(f"ntp stats: {e}")
+        time.sleep(POLL - (time.time() + POLL / 2) % POLL)  # halfway between the page's own polls
+
+
+def read_ntp_stats():
+    """[ts, requests, drops, clients, active clients] from the helper, or None if it isn't running."""
+    try:
+        with open(NTP_STATS, encoding="ascii") as f:
+            d = json.loads(f.read(4096))
+        vals = [finite(d.get(k), 0, 1e15) for k in ("ts", "rx", "drop", "clients", "active")]
+    except (OSError, ValueError, AttributeError):
+        return None
+    return None if None in vals or abs(time.time() - vals[0]) > 4 * POLL else vals
+
+
+def read_net():
+    """[now, bytes received, bytes sent] summed over NET_IFACES, or None."""
+    try:
+        rx = tx = 0
+        with open("/proc/net/dev", encoding="ascii") as f:
+            for line in f.readlines()[2:]:
+                name, _, rest = line.partition(":")
+                if name.strip() in NET_IFACES if NET_IFACES else name.strip() != "lo":
+                    fields = rest.split()
+                    rx, tx = rx + int(fields[0]), tx + int(fields[8])
+        return [time.time(), rx, tx]
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def rates(window, sample, totals, keys):
+    """Per-second rates over RATE_WINDOW from cumulative counters [ts, *counters], or None until there are two.
+
+    Each step is also added to the current bucket's `totals`, as [change, seconds] per key.
+    """
+    if not window or sample[0] > window[-1][0]:  # else the same reading as last time
+        if window and any(a < b for a, b in zip(sample[1:], window[-1][1:])):
+            window.clear()  # a counter went backwards: chronyd or the interface restarted
+        for k, a, b in zip(keys, sample[1:], window[-1][1:] if window else ()):
+            t = totals.setdefault(k, [0.0, 0.0])
+            t[0], t[1] = t[0] + a - b, t[1] + sample[0] - window[-1][0]
+        window.append(sample)
+        while sample[0] - window[0][0] > RATE_WINDOW:
+            window.popleft()
+    dt = window[-1][0] - window[0][0]
+    return [(a - b) / dt for a, b in zip(window[-1][1:], window[0][1:])] if dt > 0 else None
+
+
+def record_detail(now, track):
+    """Add this poll to the bucket's detail accumulator, and refresh the live detail values."""
+    a = det["acc"].setdefault(int(now) // BUCKET * BUCKET, {"sums": {}, "lo": None, "hi": None, "totals": {}})
+    vals = {**(track or {"sel": 0.0}), "temp": read_temp()}  # chrony not answering counts as nothing selected
+    for k in DETAIL_MEANS:
+        v = vals.get(k)
+        if v is not None:
+            s = a["sums"].setdefault(k, [0.0, 0])
+            s[0], s[1] = s[0] + v, s[1] + 1
+    if track and track["last"] is not None:
+        a["lo"] = track["last"] if a["lo"] is None else min(a["lo"], track["last"])
+        a["hi"] = track["last"] if a["hi"] is None else max(a["hi"], track["last"])
+    out, ntp, net = {"track": track, "ntp": None, "net": None}, read_ntp_stats(), read_net()
+    if ntp:
+        r = rates(det["ntp"], ntp[:3], a["totals"], ("req", "drop_rate")) or (None, None)
+        out["ntp"] = {"req": r[0], "drop": r[1], "clients": int(ntp[3]), "active": int(ntp[4])}
+        a["clients"], a["active"] = ntp[3], ntp[4]
+    if net:
+        r = rates(det["net"], net, a["totals"], ("rx", "tx")) or (None, None)
+        out["net"] = {"rx": r[0], "tx": r[1]}
+    with lock:
+        live["detail"] = out
+        if det["selected"] is None and track and track["ref"]:
+            det["selected"] = lan_safe(track["ref"])
+
+
+def flush_detail():
+    """Write the detail buckets that have ended to the DB."""
+    rows, ended = [], int(time.time()) // BUCKET * BUCKET - BUCKET
+    for ts in [ts for ts in det["acc"] if ts <= ended]:
+        a = det["acc"].pop(ts)
+        v = {k: s / n for k, (s, n) in a["sums"].items()}
+        v.update({k: d / dt for k, (d, dt) in a["totals"].items() if dt > 0})
+        v.update(last_min=a["lo"], last_max=a["hi"], clients=a.get("clients"), active=a.get("active"))
+        rows.append((ts, *(v.get(k) for k in DETAIL_COLS)))
+    db_exec("INSERT OR REPLACE INTO chrony VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows, many=True)
+
+
+def add_event(kind, detail="", ts=None):
+    db_exec("INSERT INTO events VALUES (?,?,?)", (int(ts or time.time()), kind, detail[:80]))
+    log(f"event: {kind} {detail}".rstrip())
+
+
+def note_boot():
+    """Log a reboot if the kernel's boot ID changed since this last ran."""
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
+            boot = f.read().strip()
+        with open("/proc/uptime", encoding="ascii") as f:
+            booted = time.time() - float(f.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        return
+    prev = db_exec("SELECT v FROM meta WHERE k='boot_id'")
+    if prev and prev[0][0] != boot:
+        add_event("reboot", ts=booted)
+    db_exec("INSERT OR REPLACE INTO meta VALUES ('boot_id', ?)", (boot,))
+
+
+def note_status(now):
+    """Log a change of the headline status, e.g. losing or regaining GNSS lock."""
+    text = api_status()["status_text"]
+    if det["status"] not in (None, text) and now - START > GRACE:  # starting up isn't a change
+        add_event("status", text)
+    det["status"] = text
 
 
 def source_labels(rows):
@@ -323,7 +521,7 @@ def display_names(peers):
 # --------------------------------------------------------------- storage ----
 
 SCHEMA = """
-CREATE TABLE IF NOT EXISTS offsets (  -- per-minute servo stats in ns (locked samples only)
+CREATE TABLE IF NOT EXISTS offsets (  -- servo stats per BUCKET in ns (locked samples only)
   ts INTEGER, src TEXT, total INTEGER, n INTEGER, sum REAL, sumsq REAL, min REAL, max REAL, freq REAL,
   PRIMARY KEY (ts, src));
 CREATE TABLE IF NOT EXISTS minutes (
@@ -334,7 +532,18 @@ CREATE TABLE IF NOT EXISTS galmon (  -- broadcast system time offsets in ns, fro
   ts INTEGER PRIMARY KEY, gps_utc REAL, gst_utc REAL, glo_utc REAL, bds_utc REAL, gst_gps REAL, glo_gps REAL);
 CREATE TABLE IF NOT EXISTS cirt (  -- last day of each BIPM Circular T's Section 4: UTC - bUTC_GNSS in ns
   issue INTEGER PRIMARY KEY, published INTEGER, mjd INTEGER, gps REAL, glo REAL, gal REAL, bds REAL);
+CREATE TABLE IF NOT EXISTS chrony (  -- detail per BUCKET: s, ppm, requests/s, bytes/s, °C; columns as DETAIL_COLS
+  ts INTEGER PRIMARY KEY, sel REAL, combined REAL, last REAL, last_min REAL, last_max REAL, rms REAL, freq REAL,
+  resid REAL, skew REAL, rdelay REAL, rdisp REAL, err REAL, nmea REAL, nmea_sd REAL, req REAL, drop_rate REAL,
+  clients REAL, active REAL, rx REAL, tx REAL, temp REAL);
+CREATE TABLE IF NOT EXISTS events (ts INTEGER, kind TEXT, detail TEXT);
+CREATE INDEX IF NOT EXISTS events_ts ON events (ts);
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 """
+DETAIL_SQL = ("SELECT ts/?*? AS b, AVG(sel), AVG(combined), AVG(last), MIN(last_min), MAX(last_max), AVG(rms), "
+              "AVG(freq), AVG(resid), AVG(skew), AVG(rdelay), AVG(rdisp), AVG(err), AVG(nmea), AVG(nmea_sd), "
+              "AVG(req), AVG(drop_rate), AVG(clients), AVG(active), AVG(rx), AVG(tx), AVG(temp) "
+              "FROM chrony WHERE ts>=? GROUP BY b ORDER BY b")  # one per DETAIL_COLS, in order
 
 
 def db_exec(sql, args=(), many=False):
@@ -360,16 +569,23 @@ def gnss_summary():
 
 
 def flush():
-    """Write the minute that just ended to the DB."""
-    minute = int(time.time()) // 60 * 60 - 60
+    """Write the servo buckets that have ended to the DB."""
+    ended = int(time.time()) // BUCKET * BUCKET - BUCKET
     with lock:
-        done = {k: acc.pop(k) for k in [k for k in acc if k[0] <= minute]}
-        gnss = gnss_summary()
+        done = {k: acc.pop(k) for k in [k for k in acc if k[0] <= ended]}
     db_exec("INSERT OR REPLACE INTO offsets VALUES (?,?,?,?,?,?,?,?,?)",
             [(ts, src, a["total"], a["n"], a["sum"], a["sumsq"], a["min"], a["max"],
               a["freq"] / a["n"] if a["n"] else None) for (ts, src), a in done.items()], many=True)
-    phc = done.get((minute, "phc"))
-    locked = bool(phc and phc["n"] >= phc["total"] / 2)
+
+
+def flush_minute():
+    """Write the minute that just ended to the DB. Its servo buckets are already there."""
+    minute = int(time.time()) // 60 * 60 - 60
+    with lock:
+        gnss = gnss_summary()
+    n, total = db_exec("SELECT SUM(n), SUM(total) FROM offsets WHERE src='phc' AND ts>=? AND ts<?",
+                       (minute, minute + 60))[0]
+    locked = bool(total and n >= total / 2)
     db_exec("INSERT OR REPLACE INTO minutes VALUES (?,?,?,?,?,?)",
             (minute, int(locked), gnss["used"], gnss["seen"], gnss["fix"], read_temp()))
 
@@ -396,8 +612,8 @@ def phase_segments(rows):
 
 def allan(src, since):
     """Overlapping Allan deviation at octave τ from a servo's per-minute mean frequency correction."""
-    rows = db_exec("SELECT ts, freq FROM offsets WHERE src=? AND ts>=? AND freq IS NOT NULL ORDER BY ts",
-                   (src, since))
+    rows = db_exec("SELECT ts/60*60 AS m, SUM(freq*n)/SUM(n) FROM offsets WHERE src=? AND ts>=? AND freq IS NOT NULL "
+                   "GROUP BY m ORDER BY m", (src, since))
     if not rows:
         return []
     phases = phase_segments(rows)
@@ -420,6 +636,8 @@ def prune(cutoff):
     db_exec("DELETE FROM minutes WHERE ts < ?", (cutoff,))
     db_exec("DELETE FROM peers WHERE ts < ?", (cutoff,))
     db_exec("DELETE FROM galmon WHERE ts < ?", (cutoff,))
+    db_exec("DELETE FROM chrony WHERE ts < ?", (cutoff,))
+    db_exec("DELETE FROM events WHERE ts < ?", (cutoff,))
 
 
 def adev_worker():
@@ -451,18 +669,23 @@ def poller():
     last_prune, last_minute = 0, int(time.time()) // 60
     while True:
         try:
-            tracking, peers, freq_ppm = poll_chrony()
+            tracking, peers, track = poll_chrony()
             now = time.time()
-            record_phc_refclock(peers, freq_ppm, now)
+            record_phc_refclock(peers, track and track["freq"], now)
             new = [(int(now - p["lastrx"]), p["name"], p["offset"]) for p in peers
                    if p["mode"] == "^" and p["lastrx"] < POLL and p["reach"] != "0" and p["offset"] is not None]
             if new:
                 db_exec("INSERT INTO peers VALUES (?,?,?)", new, many=True)
             with lock:
                 live.update(chrony=tracking, peers=peers)
+            if DETAIL:
+                record_detail(now, track)
+                note_status(now)
+                flush_detail()
+            flush()
             if int(now) // 60 != last_minute:
                 last_minute = int(now) // 60
-                flush()
+                flush_minute()
             if now - last_prune > 86400:
                 prune(int(now - RETENTION_DAYS * 86400))
                 last_prune = now
@@ -478,7 +701,7 @@ def refresher():
     while True:
         try:
             cache["stats"] = window_stats()
-            for span in WINDOWS.values():
+            for span in RANGES.values():
                 cache[f"hist-{span}"] = to_json(api_history(span))
         except sqlite3.Error as e:
             log(f"refresh: {e}")
@@ -524,6 +747,28 @@ def fresh(servo):
     return servo["age"] < STALE + (POLL if servo["via"] == "chrony" else 0)
 
 
+def public_peer(peer, names):
+    """A source as the API gives it: never its address; the detail sections add its last answer and raw offset."""
+    out = {k: v for k, v in peer.items() if k not in ("addr", "lastrx", "meas")}
+    out["name"] = names[peer["name"]]
+    if DETAIL:
+        out.update(meas=peer["meas"], lastrx=peer["lastrx"] if peer["lastrx"] < 1 << 31 else None)
+    return out
+
+
+def detail_status(names):
+    """The live values for the detail sections, as an `/api/status` entry; nothing unless they are on."""
+    if not DETAIL:
+        return {}
+    with lock:
+        out = dict(live["detail"] or dict.fromkeys(("track", "ntp", "net")))
+    if out["track"]:  # name the reference as the sources table does
+        track = dict(out["track"])
+        track["ref"] = names.get(track["ref"], track["ref"])
+        out["track"] = track
+    return {"detail": out}
+
+
 def api_status():
     now = time.time()
     with lock:
@@ -535,7 +780,7 @@ def api_status():
         gnss_age = now - live["gnss"].get("ts", 0)
         galmon = live["galmon"] if now - live["galmon"].get("ts", 0) < 3 * GALMON_EVERY else None
     names = display_names(peers)
-    peers = [{**{k: v for k, v in p.items() if k not in ("lastrx", "addr")}, "name": names[p["name"]]} for p in peers]
+    peers = [public_peer(p, names) for p in peers]
     phc = servo.get("phc")
     sys_clk = servo.get("sys")
     # The system clock (what NTP serves) must track the PHC too, when its offsets are known.
@@ -557,12 +802,12 @@ def api_status():
     return {"status": status[0], "status_text": status[1], "servo": servo, "gnss": gnss, "sats": sats,
             "chrony": chrony, "peers": peers, "sources": sources, "temp": read_temp(),
             "stats": cached("stats", window_stats), "adev": adev, "galmon": galmon, "cirt": live["cirt"],
-            "now": time.time()}
+            "now": time.time(), **detail_status(names)}
 
 
 def api_history(span):
     now = int(time.time())
-    step = max(60, span // 300 // 60 * 60)
+    step = max(BUCKET, span // 300 // BUCKET * BUCKET)
     since = now - span
     out = {"step": step, "since": since, "now": now, "servo": {}, "peers": {}, "galmon": {}}
     for src in ("phc", "sys"):
@@ -580,6 +825,13 @@ def api_history(span):
                    "AVG(glo_gps) FROM galmon WHERE ts>=? GROUP BY b ORDER BY b", (step, step, since))
     for i, k in enumerate(GALMON_KEYS, 1):
         out["galmon"][k] = [[r[0], r[i] * 1e-9] for r in rows if r[i] is not None]
+    if DETAIL:
+        out["detail"] = {
+            "cols": ["t", *DETAIL_COLS],
+            "rows": [[r[0], *(v if v is None else float(f"{v:.6g}") for v in r[1:])]
+                     for r in db_exec(DETAIL_SQL, (step, step, since))]}
+        out["events"] = [list(r) for r in db_exec("SELECT ts, kind, detail FROM events WHERE ts>=? "
+                                                  "ORDER BY ts DESC LIMIT 200", (since,))]
     return out
 
 
@@ -683,6 +935,8 @@ def main():
     state["db"] = sqlite3.connect(DB_PATH, check_same_thread=False)
     state["db"].execute("PRAGMA journal_mode=WAL")
     state["db"].executescript(SCHEMA)
+    if DETAIL:
+        note_boot()
     for fn in (gpsd_reader, journal_reader, poller, adev_worker, refresher, galmon_reader, cirt_reader):
         threading.Thread(target=fn, daemon=True).start()
     server = Server((BIND, PORT), Handler)
@@ -691,4 +945,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--ntp-stats"]:
+        ntp_stats_writer()
+    else:
+        main()
