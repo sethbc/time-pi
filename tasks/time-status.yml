@@ -10,7 +10,9 @@
     src: "time-status/{{ item }}"
     dest: "/opt/time-status/{{ item }}"
     mode: 0644
-  notify: Restart time-status
+  notify:
+    - Restart time-status
+    - Restart time-status-ntp
   loop:
     - time_status.py
     - index.html
@@ -30,6 +32,49 @@
     group: root
     mode: 0644
   notify: Restart time-status
+
+# The detail sections' NTP request and client counts come from a helper that runs
+# as chrony's user, so the page itself never needs chrony's admin socket.
+- name: Copy time-status-ntp systemd unit file into place.
+  ansible.builtin.template:
+    src: time-status-ntp.unit.j2
+    dest: /etc/systemd/system/time-status-ntp.service
+    owner: root
+    group: root
+    mode: 0644
+  notify: Restart time-status-ntp
+  when: time_status_detail | default(false) | bool
+
+- name: Ensure time-status-ntp is running.
+  ansible.builtin.systemd_service:
+    name: time-status-ntp
+    state: started
+    enabled: true
+    daemon_reload: true
+  when: time_status_detail | default(false) | bool
+
+- name: Check for a time-status-ntp unit left from when the detail sections were on.
+  ansible.builtin.stat:
+    path: /etc/systemd/system/time-status-ntp.service
+  register: time_status_ntp_unit
+  when: not (time_status_detail | default(false) | bool)
+
+- name: Stop time-status-ntp when the detail sections are off.
+  ansible.builtin.systemd_service:
+    name: time-status-ntp
+    state: stopped
+    enabled: false
+  when:
+    - not (time_status_detail | default(false) | bool)
+    - time_status_ntp_unit.stat.exists
+
+- name: Remove the time-status-ntp unit file when the detail sections are off.
+  ansible.builtin.file:
+    path: /etc/systemd/system/time-status-ntp.service
+    state: absent
+  when:
+    - not (time_status_detail | default(false) | bool)
+    - time_status_ntp_unit.stat.exists
 
 - name: Ensure time-status is running.
   ansible.builtin.systemd_service:

@@ -126,6 +126,10 @@ chronytop_install: true
 time_status_enabled: false
 time_status_port: 80
 time_status_title: "{{ inventory_hostname }}"
+# Also show chrony's tracking values, NTP requests and clients, network throughput and an
+# event log (what the chrony dashboard below shows, in one page). These say more about the
+# host than a public page should: leave this off if the page is reachable from the internet.
+time_status_detail: false
 # Optional HTML block below the stats, e.g. how to use a public NTP server.
 time_status_info: ''
 # time_status_info: |

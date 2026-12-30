@@ -1,0 +1,53 @@
+[Unit]
+Description=NTP request and client counts for the time status page
+After=chrony.service
+
+[Service]
+# Reads `chronyc serverstats` and `chronyc clients` every 15 s and writes only the
+# counts to /run/time-status-ntp/stats.json for the status page to read. Those two
+# commands need chronyd's admin socket, which only chrony's own user may use; a
+# separate service keeps that access away from the process that serves HTTP.
+ExecStart=/usr/bin/python3 -I /opt/time-status/time_status.py --ntp-stats
+Restart=on-failure
+RestartSec=5
+
+User=_chrony
+Group=_chrony
+RuntimeDirectory=time-status-ntp
+RuntimeDirectoryMode=0755
+UMask=0022
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+# chronyc creates its own socket next to chronyd's, in /run/chrony. Make /run
+# writable, not /run/chrony itself: systemd recreates that folder when chrony
+# stops, and a path listed here stays tied to the folder that existed when this
+# service started. File permissions still limit this user to its own folders.
+ReadWritePaths=/run
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+Nice=10
+CPUQuota=10%
+MemoryMax=64M
+TasksMax=16
+
+[Install]
+WantedBy=multi-user.target
