@@ -23,6 +23,14 @@ else
     touch "$STATE"
     logger -t ts2phc-watchdog "ts2phc not locked for >${HOLDOVER}s (GPS lost?) - chrony won't select $REFID"
   fi
+  # noselect alone leaves chrony answering as stratum 1 from its last sync when
+  # it has nothing else to select. So if $REFID is still its reference and no
+  # source is selected or selectable (* + -), make chrony unsynchronised.
+  if [ "$(chronyc -c tracking 2>/dev/null | cut -s -d, -f2)" = "$REFID" ] \
+      && ! chronyc -c sources 2>/dev/null | grep -q '^.,[-+*],'; then
+    chronyc reset sources >/dev/null 2>&1 \
+      && logger -t ts2phc-watchdog "chrony has nothing else to select - reset to unsynchronised"
+  fi
 fi
 
 {% endif %}
