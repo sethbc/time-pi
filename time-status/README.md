@@ -2,6 +2,10 @@
 
 A compact, public status page for the Time Pi: GNSS lock, PHC and system clock offsets, stability over time, satellites, and how this clock compares to other NTP servers.
 
+<p align="center"><img alt="The whole Time Status page, with the detail sections on" src="/resources/time-status.png" height="auto" width="600"></p>
+
+The whole page in its dark theme, with the detail sections on. The GNSS receiver section (sky view and satellite list) is left out of the picture: where the satellites are at a given moment says roughly where the antenna is.
+
 Python 3 stdlib only (no pip packages, no JS libraries). History is kept in SQLite as 30-second aggregates (lock state and satellite counts per minute): about 10 MB per month, or 25 MB with the detail sections on, kept for 90 days by default. Charts cover the last 10 minutes, 30 minutes, 1, 6 or 24 hours, 7 or 30 days.
 
 ## Data sources
