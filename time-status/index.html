@@ -134,6 +134,8 @@ main > .tiles { padding-bottom: 1.25rem; }  /* padding: a margin would vanish in
 .chart { margin: 1.5rem 0 1.25rem; }
 .chart .head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; align-items: baseline; }
 .legend { display: flex; flex-wrap: wrap; gap: .2rem .9rem; font-size: .8rem; color: var(--muted); }
+/* A chart that does not follow the history range says so beside its title; the auto margin keeps it there. */
+.tag { margin-right: auto; border: 1px solid var(--line); border-radius: 99px; padding: 0 .55rem; font-size: .75rem; color: var(--muted); white-space: nowrap; }
 /* A legend with many entries is a row of buttons: one singles its series out, and again brings the rest back. */
 .leg { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .leg[aria-pressed="true"] { color: var(--ink); }
@@ -476,9 +478,10 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   </div>
   <div class="stack">
   <div class="chart">
-    <div class="head"><h3 id="allan-deviation"><span tabindex="0" data-tip="How much each oscillator's rate wanders when averaged over time τ. Lower is steadier: one part in a billion means its rate varies by about 1 ns per second.">Frequency stability (Allan deviation)</span></h3><div class="legend" id="legend-adev"></div></div>
-    <div class="muted small">Overlapping ADEV over all stored history, from each servo's per-minute frequency corrections (PHC against the PPS, system clock against the PHC). Only the part well above the dashed PPS noise floor describes the oscillator itself.</div>
+    <div class="head"><h3 id="allan-deviation"><span tabindex="0" data-tip="How much each oscillator's rate wanders when averaged over a time τ. Lower is steadier: one part in a billion means its rate varies by about 1 ns per second. Worked out, as an overlapping Allan deviation, from each servo's per-minute frequency corrections: the PHC against the PPS, the system clock against the PHC.">Frequency stability (Allan deviation)</span></h3><span class="tag" tabindex="0" data-tip="This chart is worked out from everything stored, not from the history range chosen at the top, and again every 10 minutes. The range buttons do not change it.">All history</span><div class="legend" id="legend-adev"></div></div>
+    <div class="muted small" id="note-adev">Unlike the other charts, this one does not run along the clock. Left to right is an averaging time τ, from a minute to days; the height is how much each oscillator's rate differed from one stretch of that length to the next, so lower is steadier. It needs all of the stored history, which is why the range buttons above do not change it. Only the part well above the dashed PPS noise floor describes the oscillator itself; near the floor it shows the noise of the GNSS pulse instead.</div>
     <div class="plot" id="plot-adev" role="img" tabindex="0"></div>
+    <div class="muted small" id="adev-note"></div>
   </div>
   <div class="chart">
     <div class="head"><h3 id="phc-frequency"><span tabindex="0" data-tip="The correction ts2phc's servo applies to the network card's crystal to hold it on the PPS, in parts per billion. Its level is the crystal's own error; how it moves follows temperature. The Allan deviation above is worked out from it.">PHC frequency correction</span></h3></div>
@@ -1372,6 +1375,12 @@ function loglog(box, series) {
 let adevKey = "";
 function renderAdev(force) {
   const a = status?.adev ?? {}, sd = status?.stats?.["24h"]?.phc?.sd, key = JSON.stringify([a, sd && +sd.toPrecision(2)]);
+  // Under the chart: what it is built from, and when it will reach further. A point at τ needs about 7τ of
+  // record without a gap, so the long end fills in over days and weeks.
+  const info = status?.adev_info?.phc ?? status?.adev_info?.sys, [tau, wait] = info?.next ?? [];
+  setText("adev-note", !info ? "" : `From ${dur(info.minutes * 60)} of history, worked out again every 10 minutes. `
+    + (info.run ? `The record has run ${dur(info.run * 60)} without a gap. ` : "The record has a gap right now. ")
+    + (wait ? `The next point, τ = ${tauLabel(tau)}, needs about ${dur(wait)} more without one.` : `The next point, τ = ${tauLabel(tau)}, is due at the next update.`));
   if (!force && key === adevKey) return;  // re-render only on new data: the noise floor moves with σ, but not by its last digits
   adevKey = key;
   const NAMES = {phc: ["PHC (NIC oscillator)", "--s1"], sys: ["System clock (Pi oscillator)", "--s2"]};
