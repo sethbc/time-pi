@@ -83,6 +83,16 @@ ts2phc_watchdog_interval: 30  # seconds between checks
 # the NIC (ptp4l_ptp_iface), which drops its network link for a few seconds.
 ts2phc_watchdog_reset_after: 300      # seconds of failed restarts first (0 = never)
 ts2phc_watchdog_reset_cooldown: 3600  # minimum seconds between NIC resets
+# If ts2phc hasn't been locked for ts2phc_watchdog_holdover seconds (e.g. GPS lost),
+# stop chrony selecting the refclock with this refid (the PHC refclock in
+# chrony_refclock) until ts2phc is locked again: chrony can't tell that the PHC is
+# free-running. chrony then turns to its other selectable sources; with none, the
+# watchdog runs 'chronyc reset sources' and chrony answers as unsynchronised (unless
+# chrony_refclock has a 'local' line). Needs chrony 4.4+ (Debian 13). '' disables it
+# (restart chrony if the refclock is deselected at the time). Not for a refclock
+# that is 'noselect' on purpose: the watchdog removes that option.
+ts2phc_watchdog_chrony_refid: ''  # e.g. 'PHC'
+ts2phc_watchdog_holdover: 300     # seconds; shorter dropouts leave chrony alone
 
 # PTP 4 Linux options.
 ptp4l_version_latest: true  # Install jclark's linuxptp v4 .deb on bookworm (trixie already ships v4)
