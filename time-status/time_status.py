@@ -38,6 +38,7 @@ BIND = os.environ.get("DASH_BIND", "")
 PORT = int(os.environ.get("DASH_PORT", "80"))
 TITLE = os.environ.get("DASH_TITLE", os.uname().nodename)
 RETENTION_DAYS = int(os.environ.get("DASH_RETENTION", "90"))
+REFCLOCK = os.environ.get("DASH_REFCLOCK", "")  # refid of chrony's GPS refclock, for servers with no PHC
 GPSD = ("127.0.0.1", int(os.environ.get("DASH_GPSD_PORT", "2947")))
 DB_PATH = os.environ.get("DASH_DB", os.path.join(os.environ.get("STATE_DIRECTORY", "."), "time-status.db"))
 POLL = 15           # seconds between chrony/systemd polls
@@ -101,6 +102,8 @@ lock = threading.Lock()
 live = {"gnss": {}, "sats": [], "servo": {}, "chrony": None, "peers": [], "adev": {}, "galmon": {}, "cirt": None,
         "adev_info": {}, "detail": None}
 acc = {}  # (bucket start, src) -> servo accumulator for that BUCKET
+# DASH_REFCLOCK state: when chrony took the sample recorded last, and each minute's polls as [locked, all].
+ref = {"rx": 0.0, "polls": {}}
 # Detail state: per-bucket accumulators, counter windows for live rates, and what the last event said.
 det = {"acc": {}, "ntp": collections.deque(), "net": collections.deque(), "selected": None, "status": None}
 db_lock = threading.Lock()
@@ -214,8 +217,8 @@ def gpsd_reader():
 
 def journal_reader():
     """Follow ts2phc/phc2sys servo lines from the journal, and chronyd's own lines for the event log."""
-    cmd = ["journalctl", "-f", "-n", "0", "-o", "json", "--output-fields=MESSAGE,SYSLOG_IDENTIFIER",
-           "-u", "ts2phc", "-u", "phc2sys"] + (["-u", "chrony"] if DETAIL else [])
+    units = ([] if REFCLOCK else ["-u", "ts2phc", "-u", "phc2sys"]) + (["-u", "chrony"] if DETAIL else [])
+    cmd = ["journalctl", "-f", "-n", "0", "-o", "json", "--output-fields=MESSAGE,SYSLOG_IDENTIFIER", *units]
     while True:
         try:
             with subprocess.Popen(cmd, stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True) as p:
@@ -677,8 +680,12 @@ def flush_minute():
     minute = int(time.time()) // 60 * 60 - 60
     with lock:
         gnss = gnss_summary()
-    n, total = db_exec("SELECT SUM(n), SUM(total) FROM offsets WHERE src='phc' AND ts>=? AND ts<?",
-                       (minute, minute + 60))[0]
+    if REFCLOCK:  # each chrony sample is stored once and they can be over a minute apart, so go by the polls
+        n, total = ref["polls"].get(minute, (0, 0))
+        ref["polls"] = {m: v for m, v in ref["polls"].items() if m > minute}
+    else:
+        n, total = db_exec("SELECT SUM(n), SUM(total) FROM offsets WHERE src='phc' AND ts>=? AND ts<?",
+                           (minute, minute + 60))[0]
     seen, good = polls.pop(minute // 60, (0, 0))
     for old in [k for k in polls if k < minute // 60]:  # a minute that was never flushed
         del polls[old]
@@ -762,6 +769,11 @@ def adev_worker():
         time.sleep(ADEV_EVERY)
 
 
+def record_chrony(p, freq_ppb):
+    """Record the system clock's offset from refclock `p` in chrony's sources; locked while chrony has it selected."""
+    record("sys", round(p["offset"] * 1e9), 2 if p["state"] == "*" else 0, freq_ppb, via="chrony")
+
+
 def record_phc_refclock(peers, freq_ppm, now):
     """System clock vs PHC from chrony's PHC refclock, when chrony (not phc2sys) disciplines the clock."""
     with lock:
@@ -770,9 +782,31 @@ def record_phc_refclock(peers, freq_ppm, now):
             return  # phc2sys is logging offsets
     for p in peers:
         if p["mode"] == "#" and p["addr"].startswith("PHC") and p["offset"] is not None and p["lastrx"] < POLL:
-            record("sys", round(p["offset"] * 1e9), 2 if p["state"] == "*" else 0,
-                   (freq_ppm or 0) * 1000, via="chrony")
+            record_chrony(p, (freq_ppm or 0) * 1000)
             return
+
+
+def record_refclock(peers, freq_ppm, now):
+    """System clock vs the DASH_REFCLOCK refclock; records each new chrony sample once."""
+    # chrony dates a sample at the middle of its filter window, so LastRx runs from about half a poll to one and a
+    # half; past twice the poll, the refclock has stopped.
+    p = next((s for s in peers if s["mode"] == "#" and s["addr"] == REFCLOCK and s["offset"] is not None
+              and s["lastrx"] <= 2 * 2 ** max(s["poll"], 0)), None)
+    locked = bool(p and p["state"] == "*")  # selected, with fresh samples
+    tally = ref["polls"].setdefault(int(now) // 60 * 60, [0, 0])  # what flush_minute() goes by
+    tally[0] += locked
+    tally[1] += 1
+    if not p:
+        return
+    rx = now - p["lastrx"]  # when chrony took the sample, to about a second: LastRx is in whole seconds
+    with lock:
+        sys_clk = live["servo"].get("sys")
+        seen = sys_clk and abs(rx - ref["rx"]) < 2
+        if seen:  # the sample recorded last: only note that the refclock is alive, and whether still selected
+            sys_clk.update(ts=now, state=2 if locked else 0)
+    if not seen:
+        ref["rx"] = rx
+        record_chrony(p, round((freq_ppm or 0) * 1000))
 
 
 def poller():
@@ -781,7 +815,7 @@ def poller():
         try:
             tracking, peers, track = poll_chrony()
             now = time.time()
-            record_phc_refclock(peers, track and track["freq"], now)
+            (record_refclock if REFCLOCK else record_phc_refclock)(peers, track and track["freq"], now)
             new = [(int(now - p["lastrx"]), p["name"], p["meas"]) for p in peers  # the reading itself, as measured
                    if p["mode"] == "^" and p["lastrx"] < POLL and p["reach"] != "0" and p["meas"] is not None]
             if new:
@@ -1011,6 +1045,14 @@ def detail_status(names):
 def headline(chrony, phc, sys_clk, gnss):
     """The page's status, as (level, text): the first stage of the chain that is not as it should be."""
     phc_fresh, sys_fresh = bool(phc and fresh(phc)), bool(sys_clk and fresh(sys_clk))
+    if REFCLOCK:  # no PHC: chrony steers the system clock straight from the refclock
+        faults = (
+            (not chrony, "bad", "NTP service down"),
+            (not sys_fresh, "warn", f"No data from the {REFCLOCK} refclock"),
+            (sys_fresh and sys_clk["state"] != 2, "warn", f"{REFCLOCK} refclock not selected"),
+            (gnss["fix"] < 2, "warn", f"Locked to {REFCLOCK}, no GNSS fix"),
+        )
+        return next(((level, text) for bad, level, text in faults if bad), ("ok", "Locked to GNSS"))
     faults = (
         (not chrony, "bad", "NTP service down"),
         (not phc_fresh, "warn", "No PPS data from ts2phc"),
@@ -1040,16 +1082,22 @@ def api_status():
     # Health from each data source's freshness, not systemd state (a running daemon can still be stuck). `locked`
     # says whether a source that is fresh is also doing its job: a fix, or a servo that has locked.
     sources = [{"name": "gpsd", "ok": gnss_age < STALE, "locked": gnss["fix"] >= 2},
-               {"name": "chrony", "ok": chrony is not None},
-               {"name": "ts2phc", "ok": bool(phc and fresh(phc)), "locked": bool(phc and phc["state"] == 2)}]
-    if sys_clk:  # from phc2sys logs or chrony's PHC refclock
-        sources.append({"name": "chrony PHC" if sys_clk["via"] == "chrony" else "phc2sys", "ok": fresh(sys_clk),
-                        "locked": sys_clk["state"] == 2})
+               {"name": "chrony", "ok": chrony is not None}]
+    if REFCLOCK:  # no PHC: locked when chrony has the refclock selected and its samples are fresh
+        sources.append({"name": "chrony " + REFCLOCK, "ok": bool(sys_clk and fresh(sys_clk)),
+                        "locked": bool(sys_clk and sys_clk["state"] == 2)})
+    else:
+        sources.append({"name": "ts2phc", "ok": bool(phc and fresh(phc)), "locked": bool(phc and phc["state"] == 2)})
+        if sys_clk:  # from phc2sys logs or chrony's PHC refclock
+            sources.append({"name": "chrony PHC" if sys_clk["via"] == "chrony" else "phc2sys", "ok": fresh(sys_clk),
+                            "locked": sys_clk["state"] == 2})
     status = headline(chrony, phc, sys_clk, gnss)
     return {"status": status[0], "status_text": status[1], "servo": servo, "gnss": gnss, "sats": sats,
             "chrony": chrony, "peers": peers, "sources": sources, "temp": read_temp(),
+            **({"refclock": REFCLOCK} if REFCLOCK else {}),  # no key at all when unset, so that output is unchanged
             "stats": cached("stats", window_stats), "adev": adev, "adev_info": live["adev_info"], "galmon": galmon,
-            "cirt": live["cirt"], "now": time.time(), "pulse": bool(PULSE_STREAMS), **detail_status(names)}
+            "cirt": live["cirt"], "now": time.time(), "pulse": bool(PULSE_STREAMS) and not REFCLOCK,
+            **detail_status(names)}
 
 
 def carry_in(rows, before):
@@ -1284,7 +1332,9 @@ def main():
     state["db"].executescript(SCHEMA)
     if DETAIL:
         note_boot()
-    for fn in (gpsd_reader, journal_reader, poller, adev_worker, refresher, galmon_reader, cirt_reader):
+    # DASH_REFCLOCK: no ts2phc or phc2sys logs to follow, so the journal is only read for the detail sections' events.
+    readers = (gpsd_reader, poller) if REFCLOCK and not DETAIL else (gpsd_reader, journal_reader, poller)
+    for fn in readers + (adev_worker, refresher, galmon_reader, cirt_reader):
         threading.Thread(target=fn, daemon=True).start()
     server = Server((BIND, PORT), Handler)
     log(f"time-status on {BIND or '*'}:{PORT}, db {DB_PATH}")

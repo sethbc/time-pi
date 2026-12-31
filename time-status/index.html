@@ -447,7 +447,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   <div class="cols level">
   <div class="chart">
     <div class="head"><h3 id="clock-offset">Clock offsets</h3><div class="legend" id="legend-servo"></div></div>
-    <div class="muted small">PHC vs the GNSS receiver's PPS (ts2phc) and system clock vs PHC (<span id="sys-how">phc2sys, or chrony's PHC refclock</span>); line is the mean, band is min–max. This is what each servo sees inside its own loop, not accuracy against UTC.</div>
+    <div class="muted small" id="note-servo">PHC vs the GNSS receiver's PPS (ts2phc) and system clock vs PHC (<span id="sys-how">phc2sys, or chrony's PHC refclock</span>); line is the mean, band is min–max. This is what each servo sees inside its own loop, not accuracy against UTC.</div>
     <div class="plot" id="plot-servo" role="img" tabindex="0"></div>
   </div>
   <div class="chart">
@@ -478,13 +478,13 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   </div>
   <div class="stack">
   <div class="chart">
-    <div class="head"><h3 id="allan-deviation"><span tabindex="0" data-tip="How much each oscillator's rate wanders when averaged over a time τ. Lower is steadier: one part in a billion means its rate varies by about 1 ns per second. Worked out, as an overlapping Allan deviation, from each servo's per-minute frequency corrections: the PHC against the PPS, the system clock against the PHC.">Frequency stability (Allan deviation)</span></h3><span class="tag" tabindex="0" data-tip="This chart is worked out from everything stored, not from the history range chosen at the top, and again every 10 minutes. The range buttons do not change it.">All history</span><div class="legend" id="legend-adev"></div></div>
+    <div class="head"><h3 id="allan-deviation"><span id="adev-title" tabindex="0" data-tip="How much each oscillator's rate wanders when averaged over a time τ. Lower is steadier: one part in a billion means its rate varies by about 1 ns per second. Worked out, as an overlapping Allan deviation, from each servo's per-minute frequency corrections: the PHC against the PPS, the system clock against the PHC.">Frequency stability (Allan deviation)</span></h3><span class="tag" tabindex="0" data-tip="This chart is worked out from everything stored, not from the history range chosen at the top, and again every 10 minutes. The range buttons do not change it.">All history</span><div class="legend" id="legend-adev"></div></div>
     <div class="muted small" id="note-adev">Unlike the other charts, this one does not run along the clock. Left to right is an averaging time τ, from a minute to days; the height is how much each oscillator's rate differed from one stretch of that length to the next, so lower is steadier. It needs all of the stored history, which is why the range buttons above do not change it. Only the part well above the dashed PPS noise floor describes the oscillator itself; near the floor it shows the noise of the GNSS pulse instead.</div>
     <div class="plot" id="plot-adev" role="img" tabindex="0"></div>
     <div class="muted small" id="adev-note"></div>
   </div>
   <div class="chart">
-    <div class="head"><h3 id="phc-frequency"><span tabindex="0" data-tip="The correction ts2phc's servo applies to the network card's crystal to hold it on the PPS, in parts per billion. Its level is the crystal's own error; how it moves follows temperature. The Allan deviation above is worked out from it.">PHC frequency correction</span></h3></div>
+    <div class="head"><h3 id="phc-frequency"><span id="freq-title" tabindex="0" data-tip="The correction ts2phc's servo applies to the network card's crystal to hold it on the PPS, in parts per billion. Its level is the crystal's own error; how it moves follows temperature. The Allan deviation above is worked out from it.">PHC frequency correction</span></h3></div>
     <div class="plot" id="plot-freq" role="img" tabindex="0"></div>
   </div>
   </div>
@@ -586,10 +586,16 @@ const GNSS_ORDER = [0, 2, 6, 3, 5, 1, 7, 4];  // GPS, Galileo, GLONASS, BeiDou, 
 const GNSS_COLOR = {0: "--s1", 2: "--s2", 3: "--s3", 6: "--s4", 5: "--s5", 1: "--s6", 7: "--s7", 4: "--s8"};
 const GALMON = [["GPS", 0, "gps_utc", null, "gps"], ["Galileo", 2, "gst_utc", "gst_gps", "gal"], ["GLONASS", 6, "glo_utc", "glo_gps", "glo"], ["BeiDou", 3, "bds_utc", null, "bds"]];
 const SERVO = {phc: ["PHC vs PPS", "--s1", "PHC"], sys: ["System vs PHC", "--s2", "System"]};
+// status.refclock is set on a server with no PHC, where chrony steers the system clock straight from a GPS
+// refclock (PPS, SOCK, SHM): there is one loop to show, not two.
+const servos = () => status?.refclock ? {sys: ["System clock vs " + status.refclock, "--s1", "Clock"]} : SERVO;
 const CNO_LOW = 20;  // dB-Hz: a mean signal under this turns the Signal tile amber
 // The stages from the antenna to the NTP port, by the name the server gives each data source: [plain name, order].
 const CHAIN = {gpsd: ["GNSS receiver", 0], ts2phc: ["PHC (NIC clock)", 1], phc2sys: ["System clock", 2], "chrony PHC": ["System clock", 2], chrony: ["NTP server", 3]};
 const HELP = {
+  sysRef: "How far the Pi's own clock, the one NTP hands out, is from the GPS refclock, as chrony sees it. Positive means the clock is ahead. Closer to 0 is better, but it leaves out antenna, cable and receiver delays.",
+  freqRef: "How much chrony speeds up or slows down the Pi's crystal to match GPS. 1 ppm is 86 ms a day.",
+  chronyRef: "chrony's GPS refclock: fresh samples, and whether chrony has it selected.",
   phc: "How far the network card's clock (PHC) is from the GNSS receiver's once-a-second pulse (PPS), as its own servo sees it. Positive means the PHC is ahead of the pulse. Closer to 0 is better, but it leaves out antenna, cable and receiver delays, so true error vs UTC is larger.",
   sys: "How far the Pi's own clock, the one NTP hands out, is from the network card's clock. Positive means the Pi's clock is ahead. Closer to 0 is better.",
   freq: "The correction ts2phc's servo is asking for, in parts per billion, as logged: + means the network card's clock is fast or ahead and is being slowed, − means sped up. It moves with every pulse; its average is the crystal's own error.",
@@ -976,9 +982,10 @@ function renderTiles(s) {
     : tile(name, "—", x ? "no data for " + dur(x.age) : "no data", help, null, {id, state: "bad"});
   const share = st["30d"].minutes < 0.9 * 43200 ? `locked ${pct(st["30d"].avail)} of ${dur(st["30d"].minutes * 60)}` : "30 days: " + pct(st["30d"].avail);
   const unsynced = c && (c.stratum < 1 || c.stratum > 15 || /not sync/i.test(c.leap));
+  const ref = s.refclock;  // a server with no PHC
   sync($("tiles"), [
-    servo(phc, "PHC offset vs PPS", "phc", HELP.phc, "not locked to the PPS", "phc-live"),
-    sys || h1.sys ? servo(sys, "System clock vs PHC", "sys", HELP.sys, "not following the PHC")
+    ref ? servo(sys, "Clock offset vs " + ref, "sys", HELP.sysRef, "not selected by chrony") : servo(phc, "PHC offset vs PPS", "phc", HELP.phc, "not locked to the PPS", "phc-live"),
+    !ref && (sys || h1.sys) ? servo(sys, "System clock vs PHC", "sys", HELP.sys, "not following the PHC")
                   : tile("Dilution", g.tdop != null ? "TDOP " + g.tdop.toFixed(2) : "—", timeMode(g) ? "TIME mode · fixed position" : g.pdop != null ? "PDOP " + g.pdop.toFixed(2) : "\u00a0", HELP.tdop, timeMode(g) ? HELP.timemode : g.pdop != null && HELP.pdop),
     crossCheck(s.peers),
     tile("Locked for", locked != null ? dur(locked) : "Not locked", share, HELP.lockedFor, HELP.avail30, {state: s.status === "ok" ? "" : s.status}),
@@ -987,9 +994,25 @@ function renderTiles(s) {
          {state: g.cno != null && g.cno < CNO_LOW ? "warn" : ""}),
     tile("Stratum", c ? String(c.stratum) : "—", c ? `ref ${c.ref} · leap ${c.leap.toLowerCase()}` : "chrony not responding", HELP.stratum, c && HELP.ref(c.ref),
          {state: !c || unsynced ? "bad" : c.stratum > 1 ? "warn" : ""}),
-    tile("PHC frequency", fresh(phc) ? fmtVal(phc.freq, "ppb", true) : "—", s.temp != null ? `SoC ${s.temp.toFixed(1)} °C` : "\u00a0", HELP.freq, s.temp != null && HELP.temp),
+    ref ? tile("Clock frequency", fresh(sys) ? fmtVal(sys.freq / 1000, "ppm", true) : "—", s.temp != null ? `SoC ${s.temp.toFixed(1)} °C` : "\u00a0", HELP.freqRef, s.temp != null && HELP.temp)
+        : tile("PHC frequency", fresh(phc) ? fmtVal(phc.freq, "ppb", true) : "—", s.temp != null ? `SoC ${s.temp.toFixed(1)} °C` : "\u00a0", HELP.freq, s.temp != null && HELP.temp),
   ]);
-  setText("sys-how", !sys ? "phc2sys, or chrony's PHC refclock" : sys.via === "chrony" ? "chrony's PHC refclock" : "phc2sys");
+  if (!ref) setText("sys-how", !sys ? "phc2sys, or chrony's PHC refclock" : sys.via === "chrony" ? "chrony's PHC refclock" : "phc2sys");
+}
+// A server with no PHC (status.refclock): the notes and help that describe two loops are rewritten for the one.
+let refMode = false;
+function renderMode(s) {
+  const ref = s.refclock;
+  if (!ref || refMode) return;
+  refMode = true;
+  setText("note-servo", `System clock vs GPS, through chrony's ${ref} refclock; line is the mean, band is min–max. This is what chrony sees inside its own loop, not accuracy against UTC.`);
+  setText("note-adev", "Unlike the other charts, this one does not run along the clock. Left to right is an averaging time τ, from a minute to days; the height is how much the clock's rate differed from one stretch of that length to the next, so lower is steadier. It needs all of the stored history, which is why the range buttons above do not change it. chrony smooths its frequency, so the short end reads better than the bare oscillator; only the part well above the dashed noise floor describes it.");
+  $("adev-title").dataset.tip = "How much the clock's rate wanders when averaged over a time τ. Lower is steadier: one part in a billion means its rate varies by about 1 ns per second. Worked out, as an overlapping Allan deviation, from chrony's per-minute frequency corrections against GPS.";
+  setText("freq-title", "Clock frequency correction");
+  $("freq-title").dataset.tip = "The correction chrony applies to the Pi's crystal to hold it on GPS, in parts per million. Its level is the crystal's own error; how it moves follows temperature. The Allan deviation above is worked out from it.";
+  $("phc-frequency").dataset.name = "Clock frequency correction";
+  HELP.lockedFor = `How long the whole chain has stayed locked without a break: a GNSS fix, chrony following the ${ref} refclock, and chrony answering.`;
+  HELP.locked = `Share of each time window the whole chain was locked: a GNSS fix, chrony following the ${ref} refclock, and chrony answering.`;
 }
 
 // --- stability table + day strip ---
@@ -999,7 +1022,7 @@ function renderStats(st) {
   const thin = wins.filter(w => st[w].minutes < 0.9 * SPAN[w]), held = new Map();  // windows not full yet, by how much they hold
   for (const w of thin) { const k = dur(st[w].minutes * 60); held.set(k, [...(held.get(k) ?? []), w]); }
   const rows = [row([el("td", {}), ...wins.map(w => thin.includes(w) ? w + "*" : w)], true), row([rowHead({}, tip("Locked", HELP.locked)), ...wins.map(w => numCell(pct(st[w].avail)))])];
-  for (const [src, [name, , abbr]] of Object.entries(SERVO)) {
+  for (const [src, [name, , abbr]] of Object.entries(servos())) {
     if (!wins.some(w => st[w][src])) continue;
     const label = (text, help) => rowHead({}, tip(abbr + " " + text, `${name}: ${help}`));
     rows.push(row([label("σ", HELP.sd), ...wins.map(w => numCell(si(st[w][src]?.sd)))]));
@@ -1083,10 +1106,12 @@ function renderPeers(peers) {
 
 // The chain from the antenna to the NTP port, under the status pill: which stage has no data, or is not locked.
 function renderChain(s) {
-  const stages = s.sources.slice().sort((a, b) => (CHAIN[a.name]?.[1] ?? 9) - (CHAIN[b.name]?.[1] ?? 9));
+  const viaRef = v => s.refclock && v.name === "chrony " + s.refclock;  // no PHC: chrony's GPS refclock is the stage before the system clock
+  const stage = v => CHAIN[v.name] ?? (viaRef(v) ? ["System clock", 2] : [v.name, 9]);
+  const stages = s.sources.slice().sort((a, b) => stage(a)[1] - stage(b)[1]);
   sync($("services"), stages.flatMap((v, i) => [...(i ? [el("span", {class: "muted", "aria-hidden": "true"}, "→")] : []),
-    el("span", {}, el("span", {class: "dot " + (!v.ok ? "bad" : v.locked === false ? "warn" : "ok")}), tip(CHAIN[v.name]?.[0] ?? v.name, `${HELP[v.name] ?? ""} (${v.name})`.trim()),
-       ...(!v.ok ? [el("span", {class: "muted"}, "no data")] : v.locked === false ? [el("span", {class: "muted"}, v.name === "gpsd" ? "no fix" : "not locked")] : []))]));
+    el("span", {}, el("span", {class: "dot " + (!v.ok ? "bad" : v.locked === false ? "warn" : "ok")}), tip(stage(v)[0], `${(viaRef(v) ? HELP.chronyRef : HELP[v.name]) ?? ""} (${v.name})`.trim()),
+       ...(!v.ok ? [el("span", {class: "muted"}, "no data")] : v.locked === false ? [el("span", {class: "muted"}, v.name === "gpsd" ? "no fix" : viaRef(v) ? "not selected" : "not locked")] : []))]));
 }
 
 // --- charts ---
@@ -1374,7 +1399,7 @@ function loglog(box, series) {
 }
 let adevKey = "";
 function renderAdev(force) {
-  const a = status?.adev ?? {}, sd = status?.stats?.["24h"]?.phc?.sd, key = JSON.stringify([a, sd && +sd.toPrecision(2)]);
+  const ref = status?.refclock, a = status?.adev ?? {}, sd = status?.stats?.["24h"]?.[ref ? "sys" : "phc"]?.sd, key = JSON.stringify([a, sd && +sd.toPrecision(2)]);
   // Under the chart: what it is built from, and when it will reach further. A point at τ needs about 7τ of
   // record without a gap, so the long end fills in over days and weeks.
   const info = status?.adev_info?.phc ?? status?.adev_info?.sys, [tau, wait] = info?.next ?? [];
@@ -1383,7 +1408,7 @@ function renderAdev(force) {
     + (wait ? `The next point, τ = ${tauLabel(tau)}, needs about ${dur(wait)} more without one.` : `The next point, τ = ${tauLabel(tau)}, is due at the next update.`));
   if (!force && key === adevKey) return;  // re-render only on new data: the noise floor moves with σ, but not by its last digits
   adevKey = key;
-  const NAMES = {phc: ["PHC (NIC oscillator)", "--s1"], sys: ["System clock (Pi oscillator)", "--s2"]};
+  const NAMES = ref ? {sys: ["System clock (Pi oscillator)", "--s1"]} : {phc: ["PHC (NIC oscillator)", "--s1"], sys: ["System clock (Pi oscillator)", "--s2"]};
   const series = Object.entries(NAMES).filter(([k]) => a[k]?.length).map(([k, [name, color]]) => ({name, color, pts: a[k]}));
   if (series.length && sd) series.push({name: "PPS noise floor (est.)", color: "--muted", dash: true,
     pts: series[0].pts.map(([tau]) => [tau, Math.sqrt(3) * sd / tau])});  // white phase noise: √3·σ/τ
@@ -1431,7 +1456,7 @@ function carried(pts, h, gap) {
 function renderHistory() {
   if (!history) return;
   const h = history, step = h.step, wide = Math.max(step * 1.5, 90);  // rows may be a minute apart
-  const servo = Object.entries(SERVO).filter(([k]) => h.servo[k]).map(([k, [name, color]]) => ({name, color, pts: h.servo[k], band: true, gap: wide}));
+  const servo = Object.entries(servos()).filter(([k]) => h.servo[k]).map(([k, [name, color]]) => ({name, color, pts: h.servo[k], band: true, gap: wide}));
   draw("plot-servo", box => plot(box, servo, h.since, h.now, {events: h.events}));
   legend("legend-servo", servo.length > 1 ? servo : []);
   const falsetickers = new Set((status?.peers ?? []).filter(p => p.state === "x").map(p => p.name)), ask = Math.max(step * 4, 2400);
@@ -1442,8 +1467,9 @@ function renderHistory() {
   const galmon = GALMON.filter(([, , k]) => k !== "bds_utc" && h.galmon?.[k]?.length).map(([name, c, k]) => ({name, color: GNSS_COLOR[c], pts: carried(h.galmon[k], h, cast), gap: cast, step: true}));
   draw("plot-galmon", box => plot(box, galmon, h.since, h.now));
   legend("legend-galmon", galmon);
-  const freq = [{name: "PHC", color: "--s1", pts: h.freq?.phc ?? [], gap: wide}];
-  draw("plot-freq", box => plot(box, freq, h.since, h.now, {kind: "auto", unit: "ppb", signed: true, left: 72, events: h.events}));
+  const ref = status?.refclock;  // no PHC: chrony's correction of the Pi's crystal, which is in ppm
+  const freq = [ref ? {name: "System clock", color: "--s1", pts: (h.freq?.sys ?? []).map(([t, v]) => [t, v / 1000]), gap: wide} : {name: "PHC", color: "--s1", pts: h.freq?.phc ?? [], gap: wide}];
+  draw("plot-freq", box => plot(box, freq, h.since, h.now, {kind: "auto", unit: ref ? "ppm" : "ppb", signed: true, left: 72, events: h.events}));
   if (h.detail) renderDetailHistory(h);
 }
 
@@ -1476,7 +1502,7 @@ function renderDetail(s) {
     tile("Estimated error", si(t.err, false, true), t.ref ? `± on the last ${t.ref} reading` : "no source selected", HELP.estErr),
     tile("Root dispersion", si(t.rdisp), "root delay " + si(t.rdelay, false, true), HELP.rdisp, HELP.rdelay),
     tile("NMEA offset", si(t.nmea, true), t.nmea != null ? "smoothed · σ " + si(t.nmea_sd) : "no NMEA source", HELP.nmea, t.nmea != null && HELP.peerSd)]);
-  setText("chrony-loop", s.servo.sys?.via === "chrony" ? "These are chrony's own readings of the loop shown as “System clock vs PHC” at the top. " : "");
+  setText("chrony-loop", s.servo.sys?.via === "chrony" ? `These are chrony's own readings of the loop shown as “${s.refclock ? "Clock offset vs " + s.refclock : "System clock vs PHC"}” at the top. ` : "");
   const card = (id, value, sub, help, state) => {
     setText("value-" + id, value); sync($("sub-" + id), [help ? tip(sub, help) : sub]);
     $("value-" + id).parentNode.className = "tile" + (state ? " " + state : "");
@@ -1892,7 +1918,7 @@ async function loadStatus() {
   $("status").firstElementChild.className = "dot " + s.status;
   setText("status-text", s.status_text);
   // Each part on its own: one that fails must not blank the rest, or pass for a server that is not answering.
-  for (const part of [renderHero, renderChain, renderTiles, () => renderStats(s.stats), () => renderAdev(), renderConstellations, renderGalmon, () => renderPeers(s.peers), renderDetail, renderGnss, renderSettings])
+  for (const part of [renderMode, renderHero, renderChain, renderTiles, () => renderStats(s.stats), () => renderAdev(), renderConstellations, renderGalmon, () => renderPeers(s.peers), renderDetail, renderGnss, renderSettings])
     try { part(s); } catch (e) { console.error(e); }
   freshness(); renderDevice(); renderPulse(); pulseOpen(); spy();
 }

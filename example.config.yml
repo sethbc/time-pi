@@ -136,6 +136,7 @@ chronytop_install: true
 time_status_enabled: false
 time_status_port: 80
 time_status_title: "{{ inventory_hostname }}"
+time_status_refclock: ''  # refid of chrony's GPS refclock, for servers with no PHC
 # Also show chrony's tracking values, NTP requests and clients, network throughput and an
 # event log (what the chrony dashboard below shows, in one page), the GNSS receiver's sky
 # view and satellite list, and CSV export of the history. These say more about the host,
