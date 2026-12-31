@@ -144,7 +144,9 @@ main > .tiles { padding-bottom: 1.25rem; }  /* padding: a margin would vanish in
 .plot { position: relative; height: clamp(170px, min(9vw, 20vh), 240px); margin-top: .3rem; transition: opacity .2s; }
 .plot.loading { opacity: .5; }
 /* A sideways drag over a chart moves its readout; up and down still scrolls the page, and two fingers still zoom. */
-.plot svg { display: block; overflow: visible; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; }
+/* A chart is drawn for its box's size in pixels. width and height keep the drawing inside the box in the moment
+   between the box changing size and the redraw, so a chart never lies over its neighbour while a window is resized. */
+.plot svg { display: block; width: 100%; height: 100%; overflow: visible; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; }
 .plot line { shape-rendering: crispEdges; }  /* grid lines one device pixel wide, not two at half strength */
 .plot .dim { opacity: .15; }
 .plot .empty { height: 100%; display: grid; place-items: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 5px; font-size: .9rem; }
@@ -1954,14 +1956,24 @@ document.querySelector(".pick .range").addEventListener("click", e => {
   loadHistory();
 });
 const redraw = () => { renderHistory(); renderAdev(true); if (status) renderGnss(status); freshness(); };
-// Redraw when the charts' boxes change size. A phone fires resize each time its toolbar slides away or back, which
-// changes neither their width nor their height, and a redraw would close an open readout for nothing.
-const boxSize = () => innerWidth + "x" + $("plot-servo").clientHeight;
-let resizeTimer, lastSize = boxSize();
-addEventListener("resize", () => { if (boxSize() === lastSize) return; lastSize = boxSize(); clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 150); });
+// Redraw as the charts' boxes change size, so that the charts follow a window while it is being resized, not
+// after. The observer reports after layout and before the frame is painted, and a redraw (about 12 ms for all of
+// them) changes no box's size, so the new drawing is in the same frame as the new size. It goes by the boxes, not
+// by the window: a phone fires resize each time its toolbar slides away or back, which changes no box, and a
+// section that is shown or folded open changes boxes without any resize.
+const drawn = new WeakMap(), sized = new ResizeObserver(entries => {
+  let moved = false;
+  for (const e of entries) {
+    const box = e.target, size = box.clientWidth + "x" + box.clientHeight;
+    if (drawn.has(box) && drawn.get(box) !== size) moved = true;  // the first report is the size it already has
+    drawn.set(box, size);
+  }
+  if (moved) redraw();
+});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => prefs.theme === "system" && redraw());  // a forced theme ignores the system
 initSettings();
 buildCharts();
+for (const box of document.querySelectorAll(".plot, .sky")) sized.observe(box);
 for (const h of document.querySelectorAll("h2[id], h3[id]")) {  // a "#" link beside each heading, for the mouse; the section links serve everyone else
   h.dataset.name = h.textContent;
   h.append(el("a", {class: "anchor", href: "#" + h.id, "aria-hidden": "true", tabindex: -1}, "#"));
