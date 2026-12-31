@@ -16,6 +16,7 @@ import hashlib
 import html
 import io
 import ipaddress
+import itertools
 import json
 import math
 import os
@@ -29,6 +30,7 @@ import sys
 import threading
 import time
 import urllib.request
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
@@ -859,9 +861,11 @@ EXPORTS = {
                "FROM events WHERE ts>=? ORDER BY ts, rowid", export_event),
 }
 EXPORT_RANGES = {**RANGES, "all": None}  # seconds back from now; None: everything stored
-# The only query strings /api/export.csv answers: both parameters, once each, in either order.
-EXPORT_QUERIES = {query: (name, key) for name in EXPORTS for key in EXPORT_RANGES
+# The only export requests answered, as path?query, and for each the datasets and the range it sends. One dataset
+# as CSV: both parameters, once each, in either order. All of them as one zip: the range alone.
+EXPORT_QUERIES = {f"/api/export.csv?{query}": ((name,), key) for name in EXPORTS for key in EXPORT_RANGES
                   for query in (f"data={name}&range={key}", f"range={key}&data={name}")}
+EXPORT_QUERIES.update({f"/api/export.zip?range={key}": (tuple(EXPORTS), key) for key in EXPORT_RANGES})
 
 
 def export_chunks(name, since):
@@ -889,6 +893,23 @@ def export_chunks(name, since):
                 rows = [line(r) for r in rows]
     finally:
         db.close()
+
+
+def zip_to(out, files):
+    """Write (name, chunks) pairs to `out` as one zip file, each compressed as it is read.
+
+    `out` is a socket: zipfile cannot seek in it, so it writes each file's sizes after its data, which every
+    current unzip reads. Nothing is held in memory or on disk but the chunk in hand.
+    """
+    now = time.gmtime()[:6]
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, chunks in files:
+            info = zipfile.ZipInfo(name, now)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16  # an ordinary file, when unpacked on Unix
+            with z.open(info, "w") as f:
+                for chunk in chunks:
+                    f.write(chunk)
 
 
 # ------------------------------------------------------------------- api ----
@@ -1161,8 +1182,8 @@ class Handler(BaseHTTPRequestHandler):
                           "application/json", f"max-age={REFRESH}")
             elif url.path == "/api/pulse" and not url.query and PULSE_STREAMS:
                 self.pulses()
-            elif url.path == "/api/export.csv" and DETAIL:
-                self.export(url.query)
+            elif DETAIL and f"{url.path}?{url.query}" in EXPORT_QUERIES:
+                self.export(*EXPORT_QUERIES[f"{url.path}?{url.query}"])
             else:
                 self.send(404, b"Not found\n", "text/plain; charset=utf-8", "max-age=300")
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
@@ -1178,16 +1199,15 @@ class Handler(BaseHTTPRequestHandler):
 
     do_HEAD = do_GET
 
-    def export(self, query):
-        """CSV download of stored history: `?data=<name>&range=<range|all>` and nothing else, one at a time."""
-        name, key = EXPORT_QUERIES.get(query, (None, None))
-        if not name:
-            self.send(404, b"Not found\n", "text/plain; charset=utf-8", "max-age=300")
-            return
-        stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
-        headers = [("Content-Disposition", f'attachment; filename="{EXPORT_HOST}-{name}-{key}-{stamp}.csv"')]
+    def export(self, names, key):
+        """Download of stored history, one at a time: one dataset as CSV, or several as a zip of their CSV files."""
+        stamp, zipped = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()), len(names) > 1
+        files = [f"{EXPORT_HOST}-{name}-{key}-{stamp}.csv" for name in names]
+        ctype = "application/zip" if zipped else "text/csv; charset=utf-8"
+        headers = [("Content-Disposition",
+                    f'attachment; filename="{f"{EXPORT_HOST}-all-{key}-{stamp}.zip" if zipped else files[0]}"')]
         if self.command == "HEAD":  # the headers alone, without taking the one export slot
-            self.start(200, "text/csv; charset=utf-8", "no-store", headers=headers)
+            self.start(200, ctype, "no-store", headers=headers)
             return
         if not export_slot.acquire(blocking=False):  # pylint: disable=consider-using-with
             busy = b"Busy\n"
@@ -1195,15 +1215,20 @@ class Handler(BaseHTTPRequestHandler):
                        [("Content-Length", str(len(busy))), ("Retry-After", str(EXPORT_RETRY))])
             self.wfile.write(busy)
             return
-        chunks = export_chunks(name, int(time.time()) - EXPORT_RANGES[key] if EXPORT_RANGES[key] else 0)
+        since = int(time.time()) - EXPORT_RANGES[key] if EXPORT_RANGES[key] else 0
+        tables = [export_chunks(name, since) for name in names]  # nothing is read until a table's turn comes
         try:
-            first = next(chunks)  # opens the database and starts the query, while an error can still be answered
-            self.start(200, "text/csv; charset=utf-8", "no-store", headers=headers)
-            self.wfile.write(first)
-            for chunk in chunks:
-                self.wfile.write(chunk)
+            first = next(tables[0])  # opens the database and starts the query, while an error can still be answered
+            self.start(200, ctype, "no-store", headers=headers)
+            parts = [itertools.chain([first], tables[0]), *tables[1:]]
+            if zipped:
+                zip_to(self.wfile, zip(files, parts))
+            else:
+                for chunk in parts[0]:
+                    self.wfile.write(chunk)
         finally:  # also when the viewer goes away or stalls: the write raises once the socket times out
-            chunks.close()
+            for chunks in tables:
+                chunks.close()
             export_slot.release()
 
     def send_error(self, code, message=None, explain=None):
