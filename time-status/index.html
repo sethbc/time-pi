@@ -780,7 +780,9 @@ const INFO = {
   peers: {
     about: ["This clock against each internet time server, as chrony measures it over the network. Positive means this clock is ahead.",
             "It is the check from outside the server's own loops. The network's delay is not the same in both directions, and the difference shows up as offset, so a few milliseconds is normal; what counts is that the servers agree with each other around 0. A server chrony rejects as a falseticker is not charted."],
-    key: [[lineKey("--s1"), "One server, in the color the legend gives it. Its last reading is held until it answers again"], KEY.event, KEY.spike, KEY.gap],
+    key: [[lineKey("--s1"), "One server, in the color the legend gives it. Its last reading is held until it answers again"],
+          [lineKey("--ink"), "Median of all: the middle one of the servers' latest readings, when at least three have one. No single server or network path can move it, so it is the line to judge this clock by"],
+          KEY.event, KEY.spike, KEY.gap],
     use: USE + " With more than three servers, click a name in the legend to pick that one out.",
   },
   sources: {
@@ -1415,7 +1417,7 @@ function plot(box, series, x0, x1, o = {}) {
     for (const seg of segments(s)) {
       if (s.band) add("polygon", {...mine, fill: color, "fill-opacity": .16, points: [...seg.map(p => `${X(p[0])},${Y(p[3])}`), ...seg.slice().reverse().map(p => `${X(p[0])},${Y(p[2])}`)].join(" ")});
       if (seg.length === 1) add("circle", {...mine, cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 2.5, fill: color});
-      else add("path", {...mine, d: seg.map((p, i) => (i ? (s.step ? "H" + X(p[0]).toFixed(1) + "V" : "L" + X(p[0]).toFixed(1) + ",") : "M" + X(p[0]).toFixed(1) + ",") + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round"});
+      else add("path", {...mine, d: seg.map((p, i) => (i ? (s.step ? "H" + X(p[0]).toFixed(1) + "V" : "L" + X(p[0]).toFixed(1) + ",") : "M" + X(p[0]).toFixed(1) + ",") + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: color, "stroke-width": s.width ?? 2, "stroke-linejoin": "round"});
     }
   }
   // Spikes past the axis: an arrow at the edge, labeled with the peak. Neighbors share one. A label goes on the
@@ -1593,6 +1595,23 @@ function carried(pts, h, gap) {
   const last = pts[pts.length - 1], read = last?.from ?? last?.[0];
   return last && last[0] < h.now && h.now - read <= gap ? [...pts, Object.assign([h.now, last[1]], {from: read})] : pts;
 }
+// What the servers say together: at each reading, the middle one of every server's latest reading that is still
+// in force. chrony only compares against these servers, so it combines nothing itself; this is the page's own
+// consensus. No single server, or its network path, can move it, so it is the line to judge this clock by.
+function consensus(series, gap) {
+  const times = [...new Set(series.flatMap(s => s.pts.map(p => p[0])))].sort((a, b) => a - b), at = series.map(() => 0), out = [];
+  for (const t of times) {
+    const v = [];
+    series.forEach((s, i) => {
+      while (at[i] + 1 < s.pts.length && s.pts[at[i] + 1][0] <= t) at[i]++;
+      const p = s.pts[at[i]];
+      if (p && p[0] <= t && t - (p.from ?? p[0]) <= gap) v.push(p[1]);
+    });
+    v.sort((a, b) => a - b);
+    if (v.length >= 3) out.push([t, v.length % 2 ? v[v.length >> 1] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2]);
+  }
+  return out;
+}
 function renderHistory() {
   if (!history) return;
   const h = history, step = h.step, wide = Math.max(step * 1.5, 90);  // rows may be a minute apart
@@ -1601,6 +1620,8 @@ function renderHistory() {
   legend("legend-servo", servo.length > 1 ? servo : []);
   const falsetickers = new Set((status?.peers ?? []).filter(p => p.state === "x").map(p => p.name)), ask = Math.max(step * 4, 2400);
   const peers = Object.entries(h.peers).filter(([name]) => !falsetickers.has(name)).map(([name, pts]) => ({name, color: slotFor(name), pts: carried(pts, h, ask), gap: ask, hold: true}));
+  const mid = consensus(peers, ask);
+  if (mid.length) peers.push({name: "Median of all", color: "--ink", pts: mid, gap: ask, hold: true, width: 2.5});  // last, so it is drawn on top
   draw("plot-peers", box => plot(box, peers, h.since, h.now, {events: h.events}));
   legend("legend-peers", peers);
   const cast = Math.max(step * 1.5, 2700);  // broadcast values hold until the next upload
