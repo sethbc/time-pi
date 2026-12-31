@@ -15,24 +15,28 @@ Python 3 stdlib only (no pip packages, no JS libraries). History is kept in SQLi
 | UTC minus each GNSS's broadcast UTC, after the fact | The last day in Section 4 of the latest [BIPM Circular T](https://www.bipm.org/en/time-ftp/circular-t) (monthly), checked every 6 hours |
 | Stratum, reference, other NTP servers | `chronyc -h 127.0.0.1` `tracking`, `sources`, `sourcestats` (unprivileged UDP monitoring port); servers configured by hostname show that name (`chronyc -N`), pool members show their IP |
 
-The footer dots show whether each data source (gpsd, chrony, ts2phc, and phc2sys if it logs offsets) has reported in the last 10 seconds.
+The line under the status at the top is the chain from the antenna to the NTP port: GNSS receiver (gpsd), PHC (ts2phc), system clock (phc2sys, or chrony's PHC refclock) and NTP server (chrony). A stage's dot is red when its source has not reported in the last 10 seconds, amber when it reports but has no fix or is not locked, and green otherwise. The status itself names the first stage that is not as it should be: "NTP service down", "No PPS data from ts2phc", "PHC not locked to PPS", "No system clock data", "System clock not following PHC", "Locked to PPS, no GNSS fix", or "Locked to GNSS". When the page itself gets no answer from the server it says so, dims the values it can no longer vouch for and keeps trying.
 
-The GPS pulse light at the top of the page blinks for every pulse as it arrives: `GET /api/pulse` sends a server-sent event for each GPS pulse that ts2phc timestamps (one servo line in the journal per pulse), with the server's time, the PHC offset and the servo state. At most `DASH_PULSE_STREAMS` viewers can watch at once (default 8; 0 turns it off). Each stream ends after 10 minutes and the browser reconnects; viewers beyond the limit see a light that does not blink and follows the regular status instead.
+The GPS pulse light at the top of the page blinks for every pulse as it arrives: `GET /api/pulse` sends a server-sent event for each GPS pulse that ts2phc timestamps (one servo line in the journal per pulse), with the time the line was logged, the PHC offset and the servo state. The light blinks about half a second after the pulse itself: that is how long the journal takes to hand a new line to a reader. At most `DASH_PULSE_STREAMS` viewers can watch at once (default 8, never more than half of the server's connections; 0 turns it off), and one address can hold at most half of those. Each stream ends after 10 minutes and the browser reconnects; viewers beyond the limit see a light that does not blink and follows the regular status instead.
 
 The Allan deviation chart is computed every 10 minutes from the per-minute mean frequency correction of ts2phc (the NIC oscillator vs GPS) and phc2sys or chrony (the Pi's oscillator vs the PHC) over all stored history (`DASH_RETENTION`). A point at τ needs about 7τ of data, in runs longer than 2τ; gaps of up to 10 minutes (e.g. a restart) are bridged by holding the last frequency, so long τ fills in over weeks. Short τ includes GPS PPS noise and servo action, so the chart also draws an estimated PPS noise floor (√3·σ/τ, from the 24h PHC σ).
 
-"Locked" means ts2phc reported servo state `s2` for at least half of the samples in a minute. Offset statistics only include locked samples. The NTP servers in `chrony.conf` (`pool ... noselect` by default) are used for comparison only; their offsets include network path asymmetry, so a few hundred µs is normal.
+"Locked" is about the whole chain, as the status at the top has it. A minute counts as locked when ts2phc reported servo state `s2` for at least half of its samples and the status was "Locked to GNSS" (GNSS fix, PHC and system clock locked, chrony answering) at least half of the times the server looked, which is every 15 seconds. Minutes stored by an older version only had the first test, so the lock percentages and the 30-day strip mix the two until those minutes age out. A day of the strip is drawn faded when less than nine tenths of it is on record. Offset statistics only include samples where the servo was locked.
+
+The "PHC frequency correction" chart is the frequency ts2phc steers the NIC's oscillator by: its drift shows the oscillator's response to temperature, and a step in it shows a servo that had to start over.
+
+The NTP servers in `chrony.conf` (`pool ... noselect` by default) are used for comparison only. The table and the chart give each server's offset as chrony measured it when it last asked; the offsets include network path asymmetry, so up to a few ms is normal. A server's line holds its last reading until the next one, since chrony asks each server only every few minutes.
 
 ## Detail sections
 
 Set `time_status_detail: true` (`DASH_DETAIL=1`) to add what the [chrony dashboard](../chrony-dashboard/README.md) shows, in this page's style, plus what the GNSS receiver reports about every satellite and CSV export of the stored history, so one page covers everything:
 
   - **System clock (chrony):** system time, last and RMS offset, frequency, residual frequency, skew, root delay and dispersion, the selected source with its reach and estimated error, how many sources are combined, and the NMEA offset, each as a live value and (all but system time and reach) a history chart, plus SoC temperature history.
-  - **NTP service:** requests answered and dropped per second, clients seen and active in the last hour, and network throughput.
-  - **Events:** reboots, chrony restarts, clock steps, changes of the selected source and changes of the headline status, listed and marked on every time chart with a dashed line.
+  - **NTP service:** requests received and dropped, clients seen and active in the last hour, and network throughput.
+  - **Events:** reboots, chrony restarts, clock steps, changes of the selected source and changes of the headline status, listed and marked with a dashed line on every time chart of this server's own data (not on "Constellation time offsets").
   - **GNSS receiver:** the receiver's own time and how old its last report is, HDOP, VDOP, PDOP, TDOP and GDOP, a sky view, and a list of every satellite in its sky list, heard or not: constellation and number, azimuth, elevation, signal, health and whether it is used in the fix.
   - **Export data:** each stored table as a CSV download (see [CSV export](#csv-export)).
-  - "Last rx" and "Measured" (unadjusted offset) columns in the NTP sources table.
+  - "Last rx" and "Adjusted" columns in the sources table. "Adjusted" is chrony's own copy of the offset, shifted for every correction it has made to the clock since the reading (what `chronyc sources` prints outside the brackets).
 
 | What | Where it comes from |
 | --- | --- |
@@ -108,7 +112,9 @@ Environment variables (set in the systemd unit):
 
 To show a block of text below the stats (e.g. NTP client instructions), put an HTML snippet in `info.html` next to `time_status.py` (the `time_status_info` playbook variable), and restart the service. Scripts and styles in it are blocked by the page's CSP.
 
-The Settings section at the bottom of the page belongs to the viewer, not the server: theme (system, light or dark), a 12 or 24-hour local clock, and chart times in local time or UTC. They are stored in the browser and never sent to the server.
+The Settings section at the bottom of the page belongs to the viewer, not the server: theme (system, light or dark), a 12 or 24-hour local clock, and chart times in local time or UTC. They are stored in the browser, with the history range and which fold-out tables were left open, and never sent to the server.
+
+The charts can be read without a mouse: a tap opens a chart's readout and a sideways drag moves it; with the keyboard, Tab reaches each chart and the left and right arrow keys step through its samples (Shift for ten at a time, Escape to close). The page needs a browser from late 2020 or newer (Chrome 86, Firefox 79, Safari 14); the layout uses container queries where the browser has them and falls back to the window's width where it does not.
 
 ## Security
 
