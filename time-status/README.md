@@ -27,6 +27,12 @@ The "PHC frequency correction" chart is the frequency ts2phc steers the NIC's os
 
 The NTP servers in `chrony.conf` (`pool ... noselect` by default) are used for comparison only. The table and the chart give each server's offset as chrony measured it when it last asked; the offsets include network path asymmetry, so up to a few ms is normal. A server's line holds its last reading until the next one, since chrony asks each server only every few minutes.
 
+### Servers without a PHC
+
+On a Pi with a GPS HAT and no PTP NIC, chrony steers the system clock straight from a GPS refclock (e.g. `refclock PPS /dev/pps0 refid PPS`, or gpsd's `SOCK`/`SHM`). Set `DASH_REFCLOCK` (`time_status_refclock` in `config.yml`) to its refid, as shown in `chronyc sources`. The page then charts the system clock vs that refclock, shows frequency in ppm, and counts as locked while chrony has it selected with fresh samples (no older than twice its poll interval). That is checked every 15 s, not per sample, so a slow refclock (`poll 6` or more) stays locked between samples. When something is off the status says which: "No data from the PPS refclock", "PPS refclock not selected", or "Locked to PPS, no GNSS fix" (with the refid in place of PPS). The chain under the status has three stages in this mode: GNSS receiver, system clock, NTP server. The journal isn't read, except for chronyd's lines when the detail sections are on.
+
+ADEV in this mode comes from chrony's frequency estimate, which chrony smooths, so the short-τ end reads better than the raw oscillator.
+
 ## Detail sections
 
 Set `time_status_detail: true` (`DASH_DETAIL=1`) to add what the [chrony dashboard](../chrony-dashboard/README.md) shows, in this page's style, plus what the GNSS receiver reports about every satellite and CSV export of the stored history, so one page covers everything:
@@ -74,7 +80,7 @@ With the detail sections on, "Export data" under Settings downloads the stored h
 
 ## Installation
 
-Set `time_status_enabled: true` in `config.yml` (and optionally `time_status_title`, e.g. `time.jeffgeerling.com`), then run the playbook:
+Set `time_status_enabled: true` in `config.yml` (and optionally `time_status_title`, e.g. `time.jeffgeerling.com`, and `time_status_refclock` on a server with no PHC), then run the playbook:
 
 ```
 ansible-playbook main.yml
@@ -101,6 +107,7 @@ Environment variables (set in the systemd unit):
   - `DASH_GPSD_PORT`: gpsd port on localhost (default `2947`)
   - `DASH_TITLE`: page heading
   - `DASH_RETENTION`: days of history to keep (default `90`)
+  - `DASH_REFCLOCK`: refid of chrony's GPS refclock, for servers with no PHC (see above)
   - `DASH_GALMON_URL`: Galmon JSON to poll for constellation time offsets (default `https://galmon.eu/svs.json`; set to an empty string to disable)
   - `DASH_CIRT_URL`: BIPM directory to check for new Circular T issues (default `https://webtai.bipm.org/ftp/pub/tai/Circular-T/cirt/`; set to an empty string to disable)
   - `DASH_DB`: SQLite path (default `/var/lib/time-status/time-status.db`)
