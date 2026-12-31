@@ -159,11 +159,37 @@ main > .tiles { padding-bottom: 1.25rem; }  /* padding: a margin would vanish in
 .tip { position: absolute; top: 0; max-width: 100%; white-space: nowrap; z-index: 2; }
 .tip > div { overflow: hidden; text-overflow: ellipsis; }
 #hint { position: fixed; z-index: 10; max-width: 260px; }
+/* The hint of a chart or a section: a few sentences, a key to its marks, and what holds right now. */
+#hint.rich { max-width: min(380px, calc(100vw - 16px)); }
+#hint p { margin: 0 0 .45rem; }
+#hint .kh { margin: .5rem 0 .15rem; color: var(--muted); font-size: .7rem; letter-spacing: .06em; text-transform: uppercase; }
+#hint ul { list-style: none; margin: 0 0 .45rem; padding: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem .6rem; align-items: baseline; }
+#hint li { display: contents; }
+#hint li > :first-child { justify-self: center; align-self: center; margin: 0; }
+#hint li > .sym { justify-self: start; align-self: baseline; }
+#hint .now { color: var(--muted); border-top: 1px solid var(--pop-edge); padding-top: .4rem; }
+#hint > :last-child { margin-bottom: 0; }
 [data-tip] { cursor: help; }
-@media (hover: none) {  /* nothing shows a help cursor here, so mark what can be tapped and give a fingertip room */
-  [data-tip] { text-decoration: underline dotted var(--muted); text-underline-offset: .25em; }
-  .tile [data-tip], th [data-tip], td [data-tip] { padding-block: .35rem; }
-}
+/* Everything that has a hint says so, with a small circled i after it: hover, keyboard focus or a tap opens it. */
+.hint::after { content: "i"; content: "i" / ""; display: inline-block; box-sizing: border-box; width: 1.35em; height: 1.35em; margin-left: .4em; border: 1px solid currentColor; border-radius: 50%; font: italic 700 .68em/calc(1.35em - 2px) Georgia, "Times New Roman", serif; letter-spacing: 0; text-transform: none; text-align: center; vertical-align: .1em; opacity: .5; }
+.hint:hover::after, .hint:focus-visible::after, .hint[aria-describedby]::after { opacity: 1; }
+.hint.lone::after { margin-left: 0; }
+h2 .hint::after, h3 .hint::after { font-size: .5em; vertical-align: .35em; }
+@media (hover: none) { .tile .hint, th .hint, td .hint { padding-block: .35rem; } }  /* room for a fingertip */
+/* The marks in a hint's key. Each takes its color from its own `color`. */
+.km { display: inline-block; vertical-align: middle; }
+.km.band { position: relative; width: 1.6rem; height: .7rem; border-radius: 2px; background: color-mix(in srgb, currentColor 18%, transparent); }
+.km.band::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 1px); border-top: 2px solid currentColor; }
+.km.vdash { height: 1rem; border-left: 1px dashed currentColor; }
+.km.arrow { border: 5px solid transparent; border-top: 0; border-bottom: 8px solid currentColor; }
+.km.gap { width: 1.6rem; height: 2px; background: linear-gradient(90deg, currentColor 35%, transparent 35% 65%, currentColor 65%); }
+.km.pt { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.km.bar { width: 1.4rem; height: .5rem; border-radius: 2px; background: currentColor; }
+.km.tick { width: 3px; height: .9rem; background: currentColor; }
+.km.step { width: 1.6rem; height: .6rem; border: 2px solid currentColor; border-width: 2px 0 0 2px; }
+.km.sym { font-family: var(--mono); font-weight: bold; }
+.km.day { width: .7rem; height: .7rem; border-radius: 2px; background: currentColor; }
+#hint .key { margin-right: 0; width: 1.4rem; }
 .tip b { font-family: var(--mono); font-weight: bold; }
 .tip .t { color: var(--muted); }
 
@@ -390,36 +416,36 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   <svg id="ttlogo" viewBox="25 115 1140 205" role="img" aria-label="TrueTime Pi logo"><path fill="#17246e" d="M72 126c-6 1-9 5-15 14c-11 21-12 21 25 21c21 0 22 0 24 2c2 3 1 6-3 14c-1 1-3 4-4 5c0 2-2 5-4 7c-1 3-3 6-4 8c-3 4-3 6-7 11c-1 2-4 7-5 10c-2 3-5 8-6 10c-1 2-4 6-5 9c-4 6-10 16-12 19c-2 3-4 6-7 12c-3 6-7 13-10 19c-7 10-5 12 10 12c13 1 16 0 21-8c0-1 3-5 4-7c2-3 4-6 5-8c1-1 3-4 4-6c1-1 3-4 4-6c1-2 3-5 4-7c4-5 6-9 8-14c2-3 4-6 5-8c2-2 4-6 5-9c2-3 4-6 4-7c1-2 2-4 3-5c1-2 2-5 4-6c3-5 4-7 6-11c1-2 4-6 5-8c1-3 4-6 5-9c8-15 10-17 18-18c3-1 13-1 19-1c3 1 7 1 16 1l12 0l1-1c4-1 7-4 11-11c1-2 3-6 4-8c4-8 4-8 4-10l1-1l-1-1c-2-2-1-2-32-2c-21 0-29 0-33 0c-4-1-14-1-33-1c-17 0-27 0-28-1c-2 0-21 0-23 0z M461 130c-5 1-7 3-12 12c-1 3-3 6-4 8c-2 2-3 4-3 5l-1 2l0 2l0 2l0 1c1 0 2 1 3 2c1 0 8 0 20 0c29 0 31 0 32 4l1 2l0 1c0 2-1 4-4 9c-2 2-3 5-4 7c-2 4-3 6-8 13c-2 4-5 9-6 10c-1 2-3 5-4 7c-1 2-3 6-5 9c-1 2-3 5-4 7c-2 3-3 5-5 9c-1 1-3 4-4 6c-1 2-3 5-4 7c-1 2-3 5-4 8c-2 2-4 5-5 7c-1 2-3 6-6 10c-3 5-5 8-6 12l-3 6l0 1c0 5 5 6 19 5c10 0 12-1 18-12c1-2 3-4 4-6c3-3 4-5 8-11c3-7 7-13 11-19c1-2 3-6 4-8c2-3 4-7 6-10c2-4 4-7 5-9c1-2 3-5 4-7c2-3 4-6 4-7c1-1 3-5 5-8c4-5 10-17 14-23c2-3 4-6 9-12c2-3 4-5 9-5l2-1l22 0l22 0l2-1c4-1 7-4 14-17c1-2 3-5 4-7c3-5 3-7 0-9c-1 0-2 0-10 0l-5 0l-6 0l-5-1l-24 0l-24 0l-4 0l-4-1l-10 0c-7 1-11 1-14 0c-6 0-42 0-44 0z M197 176c-1 1-6 1-9 1c-18 1-31 9-40 23c-1 2-3 5-4 6c0 1-2 5-4 7c-1 3-3 6-4 8c-3 5-4 6-6 10c-2 2-3 5-4 7c-1 2-3 4-4 6c-1 1-2 4-3 6c-5 8-7 12-10 18c-5 7-5 8-8 12c-8 14-9 17-6 19l1 0l2 0c1 0 3 0 5 0c2 0 4 0 6 0c13 3 16 1 25-15c1-3 3-6 4-7c3-4 4-6 7-12c2-3 4-7 6-10c3-4 4-6 7-12c1-1 2-4 4-6c1-2 3-5 4-7c1-2 3-5 4-6c0-2 2-5 3-6c3-6 5-9 9-12c4-2 6-3 13-3c12 0 14-1 20-15l3-5l0-2c0-2-1-3-4-4c-4-1-13-1-17-1z M247 177c-5 1-7 4-12 12c-1 2-3 5-5 8c-1 2-4 5-5 8c-1 2-2 5-3 6c0 1-2 4-3 6c-2 3-4 6-5 9c-3 3-4 5-7 12c-1 2-2 3-4 6c-1 2-3 4-3 5c-3 6-8 15-11 19c-3 5-4 6-5 9l-1 2l0 4l0 3l1 2c2 7 6 11 12 13l1 0l7 0c4 0 8 0 9 1c1 0 4 0 6 0l4 0l3-1c4-1 4-1 7 0c7 1 12 2 16 1c13-3 14-3 22-9c9-7 12-9 17-20c1-2 3-4 4-6c2-3 3-4 5-7c2-5 7-13 10-17c5-7 8-12 10-16c3-6 5-10 12-20c1-3 4-7 5-9c2-2 4-6 5-8c3-4 3-6 3-8l0-1l-1-1c0-1-1-1-2-1l-1-1l-11 0l-11 0l-2 1c-5 1-7 3-11 11c-3 4-3 4-6 9c-3 4-5 8-7 13c-2 2-3 5-5 7c-2 4-3 5-6 9c-1 2-3 7-6 11c-2 4-5 9-6 11c-7 11-12 16-18 17l-1 1l-5 0c-7 0-10-1-12-3l-1-2l0-1c0-3 1-5 6-13c2-3 4-7 5-9c2-4 8-14 11-17c1-2 2-5 4-8c1-2 3-4 4-6c4-6 13-23 14-25c1-4 0-6-4-7c-2 0-21 0-23 0z M393 179c-8 1-18 4-22 7c-10 6-16 14-22 24c-1 2-3 4-3 5c-1 1-3 4-4 7c-2 3-5 7-6 10c-1 2-4 5-5 8c-1 2-3 6-5 8c-3 5-6 9-9 16c-2 3-4 6-5 7c-5 8-6 16-2 22c6 10 7 10 39 10c21 0 21 0 25-1c4-2 4-2 9-2c8-1 9-2 17-7c7-6 10-11 17-24c3-6 0-8-16-8c-11 0-12 0-17 3c-9 5-21 7-26 2c-4-4 2-16 10-18c3 0 11-1 15 0c5 0 41 0 43 0c5-1 10-7 21-28c1-2 3-6 5-9c6-10 7-14 5-19c-4-9-10-12-24-13c-13 0-18 0-23 1c-3 1-4 1-8 0c-3-1-7-1-9-1zM410 207c8 4 0 17-11 18c-12 2-17 1-17-5c0-9 8-14 22-14l4 0l2 1z M559 181c-8 1-13 5-21 22c-1 3-3 6-6 10c-5 8-6 10-10 18c-2 5-4 8-6 11c-5 7-8 11-10 15c-1 2-3 5-3 6c-2 2-2 3-4 8c-1 2-3 5-4 7c-2 2-3 5-4 7c-1 1-2 4-4 6c-3 5-3 6-3 8l0 2l0 1c1 1 1 1 2 2l1 0l5 1c16 0 19 0 22-4c4-4 10-12 13-17c2-5 7-12 10-16c1-3 3-6 5-9c1-2 3-6 4-8c5-7 9-14 11-18c1-3 3-6 4-7c1-2 4-5 5-8c2-2 4-6 5-8c14-22 15-27 10-28c-2-1-18-2-22-1z M643 182c-2 0-5 0-8 0c-10 0-14 1-24 8c-4 2-6 4-10 8c-5 6-5 6-12 18c-2 3-4 7-5 9c-1 1-3 4-4 5c-3 5-7 13-8 16c-3 5-6 10-9 15l-4 5l-4 8l-4 8l-3 6c-10 15-8 20 6 17c1 0 5-1 8-1c9-1 11-2 14-5c2-3 11-18 14-23c1-3 3-6 4-7c2-4 4-6 6-9c1-2 2-4 3-6c1-1 3-4 4-5c1-2 2-6 4-8c19-33 19-33 33-33l6 0l1 0c5 2 6 7 2 13c-1 2-4 6-6 10c-2 5-5 9-7 11c-2 3-3 6-5 10c-1 3-2 4-5 8c-2 4-4 8-6 11c-1 2-2 5-3 6c-1 2-3 4-4 6c-1 2-2 4-3 6c-6 9-7 14-4 16c4 1 23 1 26 0c3-2 11-12 18-24c1-2 3-6 4-7c2-2 3-5 4-7c2-3 3-6 5-8c3-5 8-12 10-16c1-1 2-4 3-6c3-4 4-6 6-9c7-14 13-19 22-19c17 0 18 3 9 18c-1 2-3 6-5 9c-2 4-2 5-6 10c-1 1-3 5-5 9c-2 4-5 8-6 10c-3 5-6 9-8 14c-3 5-5 9-9 15c-7 11-5 13 16 13l7 0l1-1c3-1 4-2 9-8c1-3 3-6 4-7c1-2 3-5 4-7c2-2 3-5 4-6c1-2 2-4 3-5c1-2 2-4 3-6c1-1 3-4 4-5c1-2 3-5 5-8c1-2 3-5 4-7c1-2 4-6 5-9c4-6 5-7 7-12c2-1 3-4 4-6c6-8 8-13 9-16c3-11-4-21-16-22c-3 0-104 0-108 0z M825 184c-14 2-25 8-31 17c-2 2-4 5-6 8c-5 7-6 8-9 13c-1 3-4 7-6 10c-2 3-4 7-5 9c-2 3-2 4-5 8c-1 1-2 3-4 6c-1 2-2 5-4 7c-4 6-9 16-12 22l-1 2l0 3l0 2l2 3c3 9 5 11 11 12l1 1l13 0c7 0 16 0 20 1c12 0 18 0 25-2c9-1 20-8 25-14c4-5 5-7 8-11c1-2 2-5 3-6c6-8 3-9-17-10c-10 0-11 0-17 4c-5 3-8 4-15 4c-11 0-14-4-7-14c4-7 10-9 23-7c6 0 15 0 30 0l12 0l2-1c6-2 10-6 17-21c1-2 3-6 5-8c8-13 9-17 8-23c-1-9-6-14-15-15c-3 0-48 0-51 0zM844 210c2 1 4 3 4 6l0 1l-1 2c-4 8-11 12-21 12c-7 0-10-2-10-6c0-9 11-16 24-16l3 0l1 1z"/><path fill="#a3231a" d="M1115 181c-8 1-12 5-21 22c-1 3-3 6-6 10c-5 8-6 10-10 18c-2 5-4 8-6 11c-5 7-8 11-10 15c-1 2-3 5-3 6c-2 2-2 3-4 8c-1 2-3 5-4 7c-1 2-3 5-4 7c-1 1-2 4-3 6c-3 5-4 6-4 8l0 2l0 1c1 1 1 1 2 2l1 0l5 1c16 0 19 0 22-4c4-4 10-12 13-17c3-5 7-12 10-16c1-3 3-6 5-9c1-2 3-6 5-8c4-7 8-14 10-18c2-3 3-6 4-7c2-2 4-5 5-8c2-2 4-6 5-8c14-22 15-27 10-28c-2-1-18-2-22-1z M915 307.8L892 307.8Q885 307.8 889.1 300.8L986.2 136Q992.1 126 1002.1 126L1083.1 126Q1117.1 126 1097 160L1075.2 197Q1055.2 231 1021.2 231L967.2 231L926.1 300.8Q922 307.8 915 307.8zM1004.3 168L991.9 189Q985.5 200 996.5 200L1028 200Q1039 200 1045.4 189L1057.8 168Q1064.3 157 1053.3 157L1021.8 157Q1010.8 157 1004.3 168z"/></svg>
   <span id="ttcap">GPS TIME &amp; FREQUENCY</span>
   <h1>__TITLE__</h1>
-  <div id="status" class="pill" role="status"><span class="dot"></span><span id="status-text">Connecting…</span></div>
+  <div id="status" class="pill" role="status"><span class="dot"></span><span id="status-text">Connecting…</span><span class="hint lone" tabindex="0" role="img" aria-label="About the status" data-info="status"></span></div>
   <div class="services" id="services" role="group" aria-label="Signal chain"></div>
 </header>
 <main>
   <section class="hero" aria-label="Current time and accuracy">
     <div class="clocks">
       <div class="clock">
-        <div class="clock-label">UTC</div>
+        <div class="clock-label"><span class="hint" tabindex="0" data-tip="This server's time in UTC, the time it hands out over NTP. The page works it out from your device's clock and the difference it measures to the server on every status poll, so it is good to about half the network round trip (see “Your device's clock”).">UTC</span></div>
         <div class="clock-time" id="utc">--:--:--</div>
         <div class="clock-date" id="utc-date">&nbsp;</div>
       </div>
       <div class="clock">
-        <div class="clock-label" id="local-label">Local</div>
+        <div class="clock-label"><span class="hint" id="local-label" tabindex="0" data-tip="The same server time, in the time zone of the device you are reading this on. Settings switches it between 12 and 24 hours.">Local</span></div>
         <div class="clock-time" id="local">--:--:--</div>
         <div class="clock-date" id="local-date">&nbsp;</div>
       </div>
     </div>
     <div class="vitals">
       <div class="vital">
-        <div class="label"><span tabindex="0" data-tip="chrony's error bound for its latest reading of the clock it follows. It says how tightly the Pi's clock is tied to that reference; the GNSS receiver's own error and the antenna and cable delays come on top.">Estimated error</span></div>
+        <div class="label"><span class="hint" tabindex="0" data-tip="chrony's error bound for its latest reading of the clock it follows. It says how tightly the Pi's clock is tied to that reference; the GNSS receiver's own error and the antenna and cable delays come on top.">Estimated error</span></div>
         <div class="value" id="est-err">—</div>
         <div class="sub" id="est-err-sub">&nbsp;</div>
       </div>
       <div class="vital" id="pps-vital">
-        <div class="label"><span tabindex="0" data-tip="The light blinks each time the server logs a pulse from the GNSS receiver, once a second (PPS), and the number is how far the network card's clock was from that pulse. When the live feed is busy or off, the light holds steady and follows the 30-second status instead.">PPS signal</span></div>
+        <div class="label"><span class="hint" tabindex="0" data-tip="The light blinks each time the server logs a pulse from the GNSS receiver, once a second (PPS), and the number is how far the network card's clock was from that pulse. When the live feed is busy or off, the light holds steady and follows the 30-second status instead.">PPS signal</span></div>
         <div class="value"><span class="dot pps" id="pps" aria-hidden="true"></span><span id="pps-text">—</span></div>
         <div class="sub" id="pps-sub">&nbsp;</div>
       </div>
       <div class="vital">
-        <div class="label"><span tabindex="0" data-tip="The clock of the device you are reading this on, compared with this server's, measured through the page's own requests. The ± is half the network round trip, so it is a rough check of your device, not a measurement of the server.">Your device's clock</span></div>
+        <div class="label"><span class="hint" tabindex="0" data-tip="The clock of the device you are reading this on, compared with this server's, measured through the page's own requests. The ± is half the network round trip, so it is a rough check of your device, not a measurement of the server.">Your device's clock</span></div>
         <div class="value" id="dev">—</div>
         <div class="sub" id="dev-sub">&nbsp;</div>
       </div>
@@ -435,6 +461,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
       <div class="range" role="group" aria-label="History range for all charts">
         <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
       </div>
+      <span class="hint lone" tabindex="0" role="img" aria-label="About the history range" data-tip="The span of time that every chart, the Events list and the first export link cover. The Stability table and the Allan deviation chart keep their own windows."></span>
       <span class="muted small" id="history-note" role="status"></span>
     </div>
   </div>
@@ -443,48 +470,43 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
 
   __INFO__
 
-  <h2 id="offset-history">Offset history</h2>
+  <h2 id="offset-history"><span class="hint" tabindex="0" data-info="offsets">Offset history</span></h2>
   <div class="cols level">
   <div class="chart">
-    <div class="head"><h3 id="clock-offset">Clock offsets</h3><div class="legend" id="legend-servo"></div></div>
-    <div class="muted small" id="note-servo">PHC vs the GNSS receiver's PPS (ts2phc) and system clock vs PHC (<span id="sys-how">phc2sys, or chrony's PHC refclock</span>); line is the mean, band is min–max. This is what each servo sees inside its own loop, not accuracy against UTC.</div>
+    <div class="head"><h3 id="clock-offset"><span class="hint" tabindex="0" data-info="servo">Clock offsets</span></h3><div class="legend" id="legend-servo"></div></div>
     <div class="plot" id="plot-servo" role="img" tabindex="0"></div>
   </div>
   <div class="chart">
-    <div class="head"><h3 id="ntp-servers">Compared to other NTP servers</h3><div class="legend" id="legend-peers"></div></div>
-    <div class="muted small">This clock relative to each server as measured by chrony; positive = this clock ahead. Includes network path asymmetry; falsetickers are not charted.</div>
+    <div class="head"><h3 id="ntp-servers"><span class="hint" tabindex="0" data-info="peers">Compared to other NTP servers</span></h3><div class="legend" id="legend-peers"></div></div>
     <div class="plot" id="plot-peers" role="img" tabindex="0"></div>
   </div>
   <details id="sources" class="span">
     <summary><span id="sources-n">All time sources</span> · <code>chronyc sources</code></summary>
     <div class="scroll"><table id="peers" aria-label="Time sources"></table></div>
-    <p class="muted small">Offsets from <code>chronyc sources</code>, σ from <code>chronyc sourcestats</code>. State: * selected, + combined, - not combined, ? not selectable (unreachable, still starting, or compare-only), x falseticker, ~ too variable.<span class="narrow-only"> More columns appear on a wider screen.</span></p>
+    <p class="muted small narrow-only">More columns appear on a wider screen.</p>
   </details>
   </div>
 
   <div class="pair">
   <section aria-labelledby="stability">
-  <h2 id="stability">Stability</h2>
+  <h2 id="stability"><span class="hint" tabindex="0" data-info="stability">Stability</span></h2>
   <div class="cols">
   <div class="block">
   <div class="scroll"><table id="stats" aria-label="Lock and offset statistics by window"></table></div>
-  <p class="muted small" id="stats-note" hidden></p>
   <div class="days" id="days" role="img" tabindex="0"></div>
   <div class="days-axis" id="days-axis" aria-hidden="true"></div>
   <div class="days-legend muted small">
-    <span>Time locked to GNSS, last 30 days (UTC). Faded: part of the day recorded.</span>
+    <span class="hint" tabindex="0" data-info="days">Locked to GNSS by day, last 30 days</span>
     <span><span class="dot ok"></span>≥ 99.9%<span class="dot warn"></span>≥ 99%<span class="dot bad"></span>&lt; 99%<span class="dot"></span>no data</span>
   </div>
   </div>
   <div class="stack">
   <div class="chart">
-    <div class="head"><h3 id="allan-deviation"><span id="adev-title" tabindex="0" data-tip="How much each oscillator's rate wanders when averaged over a time τ. Lower is steadier: one part in a billion means its rate varies by about 1 ns per second. Worked out, as an overlapping Allan deviation, from each servo's per-minute frequency corrections: the PHC against the PPS, the system clock against the PHC.">Frequency stability (Allan deviation)</span></h3><span class="tag" tabindex="0" data-tip="This chart is worked out from everything stored, not from the history range chosen at the top, and again every 10 minutes. The range buttons do not change it.">All history</span><div class="legend" id="legend-adev"></div></div>
-    <div class="muted small" id="note-adev">Unlike the other charts, this one does not run along the clock. Left to right is an averaging time τ, from a minute to days; the height is how much each oscillator's rate differed from one stretch of that length to the next, so lower is steadier. It needs all of the stored history, which is why the range buttons above do not change it. Only the part well above the dashed PPS noise floor describes the oscillator itself; near the floor it shows the noise of the GNSS pulse instead.</div>
+    <div class="head"><h3 id="allan-deviation"><span class="hint" id="adev-title" tabindex="0" data-info="adev" data-tip="How much each oscillator's rate wanders when averaged over a time τ. Lower is steadier: one part in a billion means its rate varies by about 1 ns per second. Worked out, as an overlapping Allan deviation, from each servo's per-minute frequency corrections: the PHC against the PPS, the system clock against the PHC.">Frequency stability (Allan deviation)</span></h3><span class="tag" tabindex="0" data-tip="This chart is worked out from everything stored, not from the history range chosen at the top, and again every 10 minutes. The range buttons do not change it.">All history</span><div class="legend" id="legend-adev"></div></div>
     <div class="plot" id="plot-adev" role="img" tabindex="0"></div>
-    <div class="muted small" id="adev-note"></div>
   </div>
   <div class="chart">
-    <div class="head"><h3 id="phc-frequency"><span id="freq-title" tabindex="0" data-tip="The correction ts2phc's servo applies to the network card's crystal to hold it on the PPS, in parts per billion. Its level is the crystal's own error; how it moves follows temperature. The Allan deviation above is worked out from it.">PHC frequency correction</span></h3></div>
+    <div class="head"><h3 id="phc-frequency"><span class="hint" id="freq-title" tabindex="0" data-info="freq" data-tip="The correction ts2phc's servo applies to the network card's crystal to hold it on the PPS, in parts per billion. Its level is the crystal's own error; how it moves follows temperature. The Allan deviation above is worked out from it.">PHC frequency correction</span></h3></div>
     <div class="plot" id="plot-freq" role="img" tabindex="0"></div>
   </div>
   </div>
@@ -492,15 +514,14 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   </section>
 
   <section aria-labelledby="satellites">
-  <h2 id="satellites">Satellites</h2>
+  <h2 id="satellites"><span class="hint" tabindex="0" data-info="satellites">Satellites</span></h2>
   <div class="cols">
   <div class="block">
   <div class="scroll"><table id="constellations" aria-label="Satellites by constellation"></table></div>
   <p class="muted small" id="gnss-sub"></p>
   </div>
   <div class="chart boxed">
-    <div class="head"><h3 id="constellation-offsets">Constellation time offsets</h3><div class="legend" id="legend-galmon"></div></div>
-    <div class="muted small">Each GNSS system's time (median across observed satellites) vs its own UTC(<i>k</i>), as decoded by the Galmon GNSS monitoring network.</div>
+    <div class="head"><h3 id="constellation-offsets"><span class="hint" tabindex="0" data-info="galmon">Constellation time offsets</span></h3><div class="legend" id="legend-galmon"></div></div>
     <div class="plot" id="plot-galmon" role="img" tabindex="0"></div>
     <details id="galmon-table">
       <summary>Offset values and Circular T</summary>
@@ -513,19 +534,18 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   </div>
 
   <div id="gnss-detail" hidden>
-    <h2 id="gnss-receiver">GNSS receiver</h2>
+    <h2 id="gnss-receiver"><span class="hint" tabindex="0" data-info="receiver">GNSS receiver</span></h2>
     <section class="tiles" id="tiles-gnss" aria-label="GNSS receiver"></section>
     <div class="cols">
     <div class="chart boxed">
-      <div class="head"><h3 id="sky-view">Sky view</h3></div>
-      <div class="muted small">The sky above the antenna: the center is straight up, the outer ring is the horizon, north is at the top.</div>
+      <div class="head"><h3 id="sky-view"><span class="hint" tabindex="0" data-info="sky">Sky view</span></h3></div>
       <div class="sky-wrap">
         <div class="sky" id="sky-plot"></div>
         <div class="sky-keys" id="sky-keys"></div>
       </div>
     </div>
     <div class="chart boxed">
-      <div class="head"><h3 id="satellites-in-view">Satellites in view</h3></div>
+      <div class="head"><h3 id="satellites-in-view"><span class="hint" tabindex="0" data-info="sattable">Satellites in view</span></h3></div>
       <div class="scroll sat-list"><table id="sat-table" aria-label="Satellites in view"></table></div>
       <p class="small" id="gnss-pos"><span class="muted">Position</span> <span id="gnss-pos-text"></span> <button type="button" id="gnss-pos-toggle" hidden>Show position</button></p>
     </div>
@@ -533,15 +553,15 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   </div>
 
   <div id="detail" hidden>
-    <h2 id="system-clock">System clock (chrony)</h2>
+    <h2 id="system-clock"><span class="hint" tabindex="0" data-info="chrony">System clock (chrony)</span></h2>
     <section class="tiles" id="tiles-chrony" aria-label="System clock"></section>
     <p class="muted small" id="chrony-note"><span id="chrony-loop"></span>Every source chrony watches is under <a href="#sources">All time sources</a>.</p>
     <div id="charts-chrony" class="cols many"></div>
 
-    <h2 id="ntp-service">NTP service</h2>
+    <h2 id="ntp-service"><span class="hint" tabindex="0" data-info="ntp">NTP service</span></h2>
     <div id="cards-ntp"></div>
 
-    <h2 id="events">Events</h2>
+    <h2 id="events"><span class="hint" tabindex="0" data-info="events">Events</span></h2>
     <div class="cols" id="events-cols">
     <div class="block">
       <p id="events-summary">&nbsp;</p>
@@ -550,24 +570,22 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
       <p class="muted small" id="events-capped" hidden>Only the latest 200 events are loaded; older ones in this range are not listed.</p>
     </div>
     <div class="chart">
-      <div class="head"><h3 id="event-timeline"><span tabindex="0" data-tip="When things happened, on the same time axis as the charts. A bar is a problem and how long it lasted; a tick is a moment.">Timeline</span></h3><div class="legend" id="legend-events"></div></div>
-      <div class="muted small">Dashed lines on the other charts mark these events. Nothing is recorded while this page's service is stopped; a reboot is logged when it next starts.</div>
+      <div class="head"><h3 id="event-timeline"><span class="hint" tabindex="0" data-info="timeline" data-tip="When things happened, on the same time axis as the charts. A bar is a problem and how long it lasted; a tick is a moment.">Timeline</span></h3><div class="legend" id="legend-events"></div></div>
       <div class="plot" id="plot-events"></div>
     </div>
     </div>
   </div>
 
-  <h2 id="settings">Settings</h2>
+  <h2 id="settings"><span class="hint" tabindex="0" data-tip="How this page looks on this device, and downloads of the history the server has stored.">Settings</span></h2>
   <div class="cols" id="settings-cols">
   <div class="block">
-    <h3 id="display">Display</h3>
+    <h3 id="display"><span class="hint" tabindex="0" data-tip="How this page looks on this device. The choices are kept in this browser only; nothing is sent to the server.">Display</span></h3>
     <div id="opts"></div>
-    <p class="muted small" id="opts-note">Settings are kept in this browser only.</p>
+    <p class="muted small" id="opts-note" hidden></p>
   </div>
   <div class="block" id="export" hidden>
-    <h3 id="export-data">Export data</h3>
+    <h3 id="export-data"><span class="hint" tabindex="0" data-tip="The stored history as CSV files, with times in UTC. The first row is all six tables in one zip file. The first link of a row covers the history range chosen in the bar at the top; “Everything” is all that is stored, which can be tens of megabytes as CSV. The server sends one file at a time.">Export data</span></h3>
     <div class="scroll"><table id="export-table" aria-label="Data export"></table></div>
-    <p class="muted small">CSV files with times in UTC; the first row is all six of them in one zip file. The first link covers the history range chosen in the bar at the top. The server sends one file at a time, and “Everything” can be tens of megabytes as CSV.</p>
   </div>
   </div>
 </main>
@@ -620,6 +638,7 @@ const HELP = {
   phc2sys: "The Pi's clock is getting corrections from the network card clock, updated in the last 10 seconds.",
   "chrony PHC": "chrony is steering the Pi's clock from the network card clock, updated in the last 25 seconds.",
   temp: "Pi CPU temperature, a rough stand-in for the network card crystal's temperature, which shifts its frequency.",
+  constellation: "A satellite navigation system: GPS (United States), Galileo (Europe), GLONASS (Russia), BeiDou (China), plus regional systems and SBAS. The receiver uses several at once.",
   used: "Satellites the receiver is using to work out time and position.",
   tracked: "Satellites the receiver can hear right now.",
   cnoCol: "Average signal strength of the satellites tracked in that constellation, used or not. Higher is better.",
@@ -661,7 +680,7 @@ const HELP = {
 const CHARTS = {
   chrony: [
     {id: "update-offset", wide: true, title: "Offset at each clock update", kind: "signed", unit: "s",
-     sub: "What chrony measured between the Pi's clock and its source each time it corrected the clock; band is min–max. RMS is its long-run average size.",
+     help: "What chrony measured between the Pi's clock and its source each time it corrected the clock; RMS is its long-run average size.",
      series: [["last", "Last offset", "--s1", "last_min", "last_max"], ["rms", "RMS offset", "--s2", null, null, null, false]]},
     {id: "frequency", title: "Frequency", kind: "auto", unit: "ppm", signed: true,
      help: "How fast or slow the Pi's own crystal runs, which chrony corrects for all the time. The level doesn't matter; it should move slowly and follow temperature.",
@@ -718,6 +737,128 @@ const GOOD = {"Locked to GNSS": "Recovered: locked to GNSS", "PPS regained": "Re
 const INCIDENT = {"Locked to PPS, no GNSS fix": "No GNSS fix"};  // other problems go by their status text
 const SEVERITY = ["--ok", "--muted", "--s7", "--warn-line", "--bad"];  // event colors, from good news to the worst
 const peerSlot = {};  // name -> fixed color slot for this page session
+
+// --- the fuller hints: what the (i) beside a section or chart title opens ---
+// about: a few sentences; key: [a function that draws a mark, what the mark means]; use: how to read values off
+// it; now: one line on the present state. about, key and now may be functions, called when the hint opens.
+const mark = (kind, color) => () => el("span", {class: "km " + kind, style: "color:" + cssVar(color ?? "--ink")});
+const sym = text => () => el("span", {class: "km sym"}, text);
+const lineKey = (color, dash) => () => keyMark(color, dash);
+const dotKey = kind => () => el("span", {class: "dot " + kind});
+const satK = s => () => satKey(s, s.u || s.ss ? "var(--ink)" : undefined);
+const USE = "Hover or tap the chart to read the values at one moment; with the keyboard, focus it and press the arrow keys.";
+const KEY = {
+  line: [lineKey("--s1"), "The value over time. Each series has its own color, named in the legend"],
+  band: [mark("band", "--s1"), "The line is the mean within each time step; the shading runs from the smallest value to the largest"],
+  sd: [mark("band", "--s1"), "The shading is one standard deviation either side of the line"],
+  event: [mark("vdash", "--warn-line"), "Something happened then: a restart, a clock step, lock lost or regained. The Events section lists them"],
+  spike: [mark("arrow", "--s1"), "A spike that runs off the scale, labeled with its peak"],
+  gap: [mark("gap", "--s1"), "A break in the line: nothing was recorded"],
+};
+const stepNow = () => history ? `At this range each point covers ${dur(history.step)}.` : null;
+const INFO = {
+  status: {
+    about: ["The verdict on the whole chain, from the antenna to the NTP port: it names the first stage that is not as it should be. The stages are listed beside it, each with a hint of its own.",
+            "If the page cannot reach the server, it says so here, and the figures below are the last ones it got."],
+    key: [[dotKey("ok"), "Locked to GNSS: every stage is locked"],
+          [dotKey("warn"), "Still serving time, but a stage has no data or is not locked, or the receiver has no fix"],
+          [dotKey("bad"), "The NTP service is not answering"]],
+  },
+  offsets: {
+    about: ["How far each clock is from the one it follows, over the range picked in the bar above.",
+            "First this server's own control loops, then the same clock checked from outside, against internet time servers. Under them is every source chrony watches."],
+  },
+  servo: {
+    about: () => status?.refclock ? [
+      `How far the Pi's clock is from GPS time, as chrony measures it through its ${status.refclock} refclock. Positive means the clock is ahead; closer to 0 is better.`,
+      "This is what chrony sees inside its own loop, not accuracy against UTC: antenna, cable and receiver delays are not in it."] : [
+      "Two loops keep this server on time. The network card's clock (PHC) follows the GNSS receiver's once-a-second pulse (PPS), steered by ts2phc. The Pi's system clock, the one NTP hands out, follows the PHC, steered by "
+        + (status?.servo?.sys ? status.servo.sys.via === "chrony" ? "chrony" : "phc2sys" : "phc2sys or chrony") + ".",
+      "Each line is how far a clock is from the one it follows. Positive means ahead; closer to 0 is better. This is what each loop sees of itself, not accuracy against UTC: antenna, cable and receiver delays are not in it."],
+    key: [KEY.band, KEY.event, KEY.spike, KEY.gap], use: USE, now: stepNow,
+  },
+  peers: {
+    about: ["This clock against each internet time server, as chrony measures it over the network. Positive means this clock is ahead.",
+            "It is the check from outside the server's own loops. The network's delay is not the same in both directions, and the difference shows up as offset, so a few milliseconds is normal; what counts is that the servers agree with each other around 0. A server chrony rejects as a falseticker is not charted."],
+    key: [[lineKey("--s1"), "One server, in the color the legend gives it. Its last reading is held until it answers again"],
+          [lineKey("--ink"), "Median of all: the middle one of the servers' latest readings, when at least three have one. No single server or network path can move it, so it is the line to judge this clock by"],
+          KEY.event, KEY.spike, KEY.gap],
+    use: USE + " With more than three servers, click a name in the legend to pick that one out.",
+  },
+  sources: {
+    about: ["Every source chrony watches, as “chronyc sources” lists them: the reference clocks on this machine, and the internet servers. The mark in front of a name is the state chrony gives that source."],
+    key: [[sym("*"), "Selected: the source chrony is following"], [sym("+"), "Combined with the selected one"], [sym("-"), "Usable, but not combined"],
+          [sym("?"), "Not selectable: unreachable, still starting, or set to compare only"], [sym("x"), "Falseticker: it disagrees with the others"],
+          [sym("~"), "Too variable"], [dotKey("warn"), "Beside Reach: one of its last 8 readings is missing"]],
+  },
+  stability: {
+    about: ["How well the lock has held, and how steady the clocks are. The table gives each figure over the last hour, 24 hours, 7 days and 30 days; the strip under it grades each day."],
+    key: () => [[sym("Locked"), "Share of that window the whole chain was locked"],
+                [sym("σ"), "How much the offset wiggles around its average. Lower is steadier"],
+                [sym("mean"), "The average offset. It should sit near 0"],
+                [sym("peak"), "The biggest offset, in either direction"],
+                ...Object.values(servos()).map(([name, , abbr]) => [sym(abbr), status?.refclock ? "The Pi's clock against GPS, as chrony sees it" : abbr === "PHC" ? "The network card's clock against the GNSS pulse" : "The Pi's clock against the network card's clock"]),
+                [sym("*"), "That window is not full yet"]],
+    now: () => statsNote || null,
+  },
+  days: {
+    about: ["One bar for each of the last 30 days (UTC), by the share of that day the chain was locked to GNSS. Hover or tap a day for its figure."],
+    key: [[mark("day", "--ok"), "Locked for 99.9% of the day or more: a full bar"], [mark("day", "--warn"), "99% or more: a shorter bar"],
+          [mark("day", "--bad"), "Under 99%: a short bar"], [mark("day", "--none"), "No data: a stub"],
+          [() => el("span", {class: "km day", style: `color:${cssVar("--ok")};opacity:.55`}), "Faded: only part of the day is on record"]],
+  },
+  adev: {
+    about: () => [
+      status?.refclock ? "How much the clock's rate wanders when it is averaged over a time τ. One part in a billion (10⁻⁹) means the rate varies by about 1 ns per second. It is worked out from chrony's per-minute frequency corrections against GPS; chrony smooths its frequency, so the short end reads better than the bare oscillator."
+                       : "How much each oscillator's rate wanders when it is averaged over a time τ. One part in a billion (10⁻⁹) means the rate varies by about 1 ns per second. It is worked out from each loop's per-minute frequency corrections.",
+      "Unlike the other charts, this one does not run along the clock. Left to right is the averaging time τ, from a minute to days; the height is how much the rate differed from one stretch of that length to the next, so lower is steadier.",
+      "It uses all of the stored history, which is why the range buttons do not change it."],
+    key: [[mark("pt", "--s1"), "One clock's deviation at that averaging time, in the color the legend gives it"],
+          [lineKey("--muted", true), "PPS noise floor (an estimate). Near it or under it, the chart shows the noise of the GNSS pulse and not the oscillator"]],
+    use: "Hover or tap a point to read it; with the keyboard, focus the chart and press the arrow keys.",
+    now: adevNow,
+  },
+  freq: {about: () => [$("freq-title").dataset.tip], key: [KEY.line, KEY.event, KEY.spike, KEY.gap], use: USE, now: stepNow},
+  satellites: {about: ["Which satellites the receiver is using, system by system, and how each system's own clock compares with UTC. The column headings have hints of their own."]},
+  galmon: {
+    about: ["Each navigation system keeps its own time and broadcasts how far that is from its own version of UTC, called UTC(k); a different lab keeps it for each system. The chart shows those broadcast values: the median across the satellites observed, as decoded by the Galmon monitoring network.",
+            "This receiver does not measure them. They are here because the few nanoseconds by which the systems disagree is a limit on how well any GNSS clock can know UTC. The table under the chart adds each system's offset from GPS time and the BIPM's after-the-fact figures."],
+    key: [[mark("step", "--s1"), "A system's broadcast offset, held until the next value arrives"], KEY.gap], use: USE,
+  },
+  receiver: {about: ["What the GNSS receiver reports about itself and about every satellite it can see, as read from gpsd."]},
+  sky: {
+    about: ["The sky above the antenna, seen from below: the center is straight up, the outer ring is the horizon, and north is at the top. The inner rings are 30° and 60° above the horizon."],
+    key: [[satK({u: true}), "A satellite used in the fix. On the chart it has its system's color"], [satK({ss: 1}), "Tracked, but not used"],
+          [satK({}), "Listed by the receiver, but with no signal"], [satK({ss: 1, h: 2}), "Reported as unhealthy"]],
+    use: "Hover or tap a satellite for its number, position and signal.",
+  },
+  sattable: {about: ["Every satellite the receiver lists: where it is in the sky, how strong its signal is, and whether it is used in the fix. The column headings have hints of their own."]},
+  chrony: {about: ["chrony is the program that steers the Pi's clock and answers NTP requests. These are its own readings of that loop, from “chronyc tracking”, and their history."]},
+  ntp: {about: ["What this server is doing for its clients: the requests it answers, how many clients ask, and the traffic on the Pi's network interfaces."]},
+  events: {
+    about: ["What happened to the time service within the range picked in the bar above, newest first: restarts, reboots, clock steps, changes of source, and incidents. An incident is a spell when the status was not “Locked to GNSS”, from when it began until it recovered.",
+            "Nothing is recorded while this page's own service is stopped; a reboot is logged when it next starts."],
+  },
+  timeline: {
+    about: ["The same events on the time axis the charts use, in a lane for each kind. The dashed lines on the other charts mark these moments."],
+    key: [[mark("bar", "--warn-line"), "An incident, for as long as it lasted"], [mark("tick", "--s7"), "A single moment"],
+          [mark("pt", "--ok"), "Green: a recovery"], [mark("pt", "--warn-line"), "Amber: a warning, a chrony restart or a clock step"],
+          [mark("pt", "--bad"), "Red: the NTP service down, or a reboot"], [mark("pt", "--s7"), "A change of source"]],
+    use: "Hover or tap a mark to read what it was.",
+  },
+};
+// A detail chart's hint: what its help says, and the key to a chart of its kind.
+function chartInfo(c) {
+  const shade = c.series.some(s => s[3]) ? KEY.band : c.series.some(s => s[5]) ? KEY.sd : KEY.line;
+  INFO["chart:" + c.id] = {about: [c.help], key: [shade, KEY.event, KEY.spike, KEY.gap], use: USE, now: stepNow};
+  return "chart:" + c.id;
+}
+function infoBody(info) {
+  const say = v => typeof v === "function" ? v() : v, key = say(info.key) ?? [], now = say(info.now);
+  return [...say(info.about).map(p => el("p", {}, p)),
+    ...(key.length ? [el("div", {class: "kh"}, "Key"), el("ul", {}, ...key.map(([draw, text]) => el("li", {}, draw(), el("span", {}, text))))] : []),
+    ...(info.use ? [el("p", {}, info.use)] : []), ...(now ? [el("p", {class: "now"}, now)] : [])];
+}
 let range = "24h", status = null, history = null, clockOffset = 0, bestRtt = Infinity;
 const STATUS_MS = 30000, HISTORY_MS = 300000, STALE_MS = 75000;  // stale: two status polls missed, and some slack
 const short = r => r === "10m" || r === "30m";  // ranges whose charts are reloaded with every status poll
@@ -811,7 +952,8 @@ function row(cells, head) {
   return tr;
 }
 function rowHead(attrs, ...kids) { return el("th", {scope: "row", ...attrs}, ...kids); }
-function tip(text, help) { return el("span", {"data-tip": help, tabindex: 0}, text); }
+// A label with a hint: the (i) after it is drawn by the .hint class. info: the key of a fuller entry in INFO.
+function tip(text, help, info) { return el("span", {class: "hint", "data-tip": help, tabindex: 0, ...(info ? {"data-info": info} : {})}, text); }
 function numCell(text) { return el("td", {class: "num"}, text); }
 // A line in a series' color, as in the charts' legends: a dashed one for a dashed series.
 function keyMark(color, dash) { return el("span", {class: "key" + (dash ? " dash" : ""), style: (dash ? "color:" : "background:") + (color ? cssVar(color) : "transparent")}); }
@@ -997,7 +1139,6 @@ function renderTiles(s) {
     ref ? tile("Clock frequency", fresh(sys) ? fmtVal(sys.freq / 1000, "ppm", true) : "—", s.temp != null ? `SoC ${s.temp.toFixed(1)} °C` : "\u00a0", HELP.freqRef, s.temp != null && HELP.temp)
         : tile("PHC frequency", fresh(phc) ? fmtVal(phc.freq, "ppb", true) : "—", s.temp != null ? `SoC ${s.temp.toFixed(1)} °C` : "\u00a0", HELP.freq, s.temp != null && HELP.temp),
   ]);
-  if (!ref) setText("sys-how", !sys ? "phc2sys, or chrony's PHC refclock" : sys.via === "chrony" ? "chrony's PHC refclock" : "phc2sys");
 }
 // A server with no PHC (status.refclock): the notes and help that describe two loops are rewritten for the one.
 let refMode = false;
@@ -1005,9 +1146,6 @@ function renderMode(s) {
   const ref = s.refclock;
   if (!ref || refMode) return;
   refMode = true;
-  setText("note-servo", `System clock vs GPS, through chrony's ${ref} refclock; line is the mean, band is min–max. This is what chrony sees inside its own loop, not accuracy against UTC.`);
-  setText("note-adev", "Unlike the other charts, this one does not run along the clock. Left to right is an averaging time τ, from a minute to days; the height is how much the clock's rate differed from one stretch of that length to the next, so lower is steadier. It needs all of the stored history, which is why the range buttons above do not change it. chrony smooths its frequency, so the short end reads better than the bare oscillator; only the part well above the dashed noise floor describes it.");
-  $("adev-title").dataset.tip = "How much the clock's rate wanders when averaged over a time τ. Lower is steadier: one part in a billion means its rate varies by about 1 ns per second. Worked out, as an overlapping Allan deviation, from chrony's per-minute frequency corrections against GPS.";
   setText("freq-title", "Clock frequency correction");
   $("freq-title").dataset.tip = "The correction chrony applies to the Pi's crystal to hold it on GPS, in parts per million. Its level is the crystal's own error; how it moves follows temperature. The Allan deviation above is worked out from it.";
   $("phc-frequency").dataset.name = "Clock frequency correction";
@@ -1016,12 +1154,15 @@ function renderMode(s) {
 }
 
 // --- stability table + day strip ---
+let statsNote = "";  // which windows are not full yet, for the Stability hint
 function renderStats(st) {
   const wins = ["1h", "24h", "7d", "30d"];
   const SPAN = {"1h": 60, "24h": 1440, "7d": 10080, "30d": 43200};  // minutes per window
   const thin = wins.filter(w => st[w].minutes < 0.9 * SPAN[w]), held = new Map();  // windows not full yet, by how much they hold
   for (const w of thin) { const k = dur(st[w].minutes * 60); held.set(k, [...(held.get(k) ?? []), w]); }
-  const rows = [row([el("td", {}), ...wins.map(w => thin.includes(w) ? w + "*" : w)], true), row([rowHead({}, tip("Locked", HELP.locked)), ...wins.map(w => numCell(pct(st[w].avail)))])];
+  const WIN = {"1h": "hour", "24h": "24 hours", "7d": "7 days", "30d": "30 days"};
+  const win = w => tip(thin.includes(w) ? w + "*" : w, `Each figure in this column is worked out over the last ${WIN[w]}.` + (thin.includes(w) ? ` * Not full yet: only ${dur(st[w].minutes * 60)} is on record.` : ""));
+  const rows = [row([el("td", {}), ...wins.map(win)], true), row([rowHead({}, tip("Locked", HELP.locked)), ...wins.map(w => numCell(pct(st[w].avail)))])];
   for (const [src, [name, , abbr]] of Object.entries(servos())) {
     if (!wins.some(w => st[w][src])) continue;
     const label = (text, help) => rowHead({}, tip(abbr + " " + text, `${name}: ${help}`));
@@ -1030,8 +1171,7 @@ function renderStats(st) {
     rows.push(row([label("peak", HELP.max), ...wins.map(w => numCell(si(st[w][src]?.max, false, true)))]));
   }
   sync($("stats"), rows);
-  $("stats-note").hidden = !thin.length;
-  setText("stats-note", thin.length ? "* Not full yet: " + [...held].map(([k, ws]) => `${ws.join(", ")} ${ws.length > 1 ? "hold" : "holds"} ${k}`).join("; ") + "." : "");
+  statsNote = thin.length ? "* Not full yet: " + [...held].map(([k, ws]) => `${ws.join(", ")} ${ws.length > 1 ? "hold" : "holds"} ${k}`).join("; ") + "." : "";
   // The lock strip: a day's grade, and whether the whole day is on record.
   const dayName = ts => new Date(ts * 1000).toLocaleDateString(undefined, {...MD, timeZone: "UTC"}), count = k => st.days.filter(d => grade(d[1]) === k).length;
   sync($("days"), st.days.map(([ts, frac, mins], i, all) => {
@@ -1052,7 +1192,7 @@ function renderConstellations(s) {
     if (sat.ss > 0) { b.seen++; b.ss += sat.ss; }
     if (sat.u) b.used++;
   }
-  const rows = [row(["Constellation", tip("Used", HELP.used), tip("Tracked", HELP.tracked), tip(el("span", {}, "Mean C/N", el("sub", {}, "0"), " (tracked)"), HELP.cnoCol)], true)];
+  const rows = [row([tip("Constellation", HELP.constellation), tip("Used", HELP.used), tip("Tracked", HELP.tracked), tip(el("span", {}, "Mean C/N", el("sub", {}, "0"), " (tracked)"), HELP.cnoCol)], true)];
   for (const g of Object.keys(by).map(Number).sort((a, b) => GNSS_ORDER.indexOf(a) - GNSS_ORDER.indexOf(b))) {
     const b = by[g];
     rows.push(row([rowHead({}, el("span", {class: "sw", style: `background:var(${GNSS_COLOR[g] ?? "--muted"})`}), GNSS[g] ?? "Other"),
@@ -1071,7 +1211,7 @@ function renderConstellations(s) {
 function renderGalmon(s) {
   const g = s.galmon, ct = s.cirt, ns = v => v == null ? "—" : si(v * 1e-9, true);
   const ctDay = ct ? new Date((ct.mjd - 40587) * 864e5).toLocaleDateString(undefined, {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) : null;
-  const rows = [row(["Constellation", tip("vs UTC(k)", HELP.sysUtc), tip("vs GPS", HELP.sysGps),
+  const rows = [row([tip("Constellation", HELP.constellation), tip("vs UTC(k)", HELP.sysUtc), tip("vs GPS", HELP.sysGps),
                      tip(ct ? "Circular T " + ct.issue : "Circular T", ct ? `${HELP.cirt} Circular T ${ct.issue}, values for ${ctDay}.` : HELP.cirt)], true)];
   if (g || ct) for (const [name, c, utc, gps, bipm] of GALMON)  // the line key of the chart; BeiDou has no line there
     rows.push(row([rowHead({}, keyMark(utc !== "bds_utc" && GNSS_COLOR[c]), name),
@@ -1090,7 +1230,7 @@ function slotFor(name) {
 function renderPeers(peers) {
   const STATE = {"*": "selected", "+": "combined", "-": "not combined", "?": "not selectable", "x": "falseticker", "~": "too variable"};
   const rx = peers.some(p => "lastrx" in p);  // only sent with the detail sections on
-  const rows = [row(["Source", tip("St", HELP.st), tip("Reach", HELP.reach), el("th", {class: "wide"}, tip("Poll", HELP.poll)), ...(rx ? [el("th", {class: "wide"}, tip("Last rx", HELP.lastrx))] : []), tip("Offset", HELP.peerOff), ...(rx ? [el("th", {class: "wide"}, tip("Adjusted", HELP.adj))] : []), el("th", {class: "wide"}, tip("±Error", HELP.err)), tip("σ", HELP.peerSd)], true)];
+  const rows = [row([tip("Source", "Every source chrony watches, with the state chrony gives it.", "sources"), tip("St", HELP.st), tip("Reach", HELP.reach), el("th", {class: "wide"}, tip("Poll", HELP.poll)), ...(rx ? [el("th", {class: "wide"}, tip("Last rx", HELP.lastrx))] : []), tip("Offset", HELP.peerOff), ...(rx ? [el("th", {class: "wide"}, tip("Adjusted", HELP.adj))] : []), el("th", {class: "wide"}, tip("±Error", HELP.err)), tip("σ", HELP.peerSd)], true)];
   for (const p of peers) {  // the line key of the chart above; a reference clock has no line there
     const word = p.state === "?" && p.reach === "0" ? "not answering" : STATE[p.state] ?? p.state;
     rows.push(row([rowHead({title: word}, keyMark(p.mode === "^" && slotFor(p.name)), el("span", {class: "num"}, p.state + " "), p.name, el("span", {class: "state-word"}, word)),
@@ -1277,7 +1417,7 @@ function plot(box, series, x0, x1, o = {}) {
     for (const seg of segments(s)) {
       if (s.band) add("polygon", {...mine, fill: color, "fill-opacity": .16, points: [...seg.map(p => `${X(p[0])},${Y(p[3])}`), ...seg.slice().reverse().map(p => `${X(p[0])},${Y(p[2])}`)].join(" ")});
       if (seg.length === 1) add("circle", {...mine, cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 2.5, fill: color});
-      else add("path", {...mine, d: seg.map((p, i) => (i ? (s.step ? "H" + X(p[0]).toFixed(1) + "V" : "L" + X(p[0]).toFixed(1) + ",") : "M" + X(p[0]).toFixed(1) + ",") + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round"});
+      else add("path", {...mine, d: seg.map((p, i) => (i ? (s.step ? "H" + X(p[0]).toFixed(1) + "V" : "L" + X(p[0]).toFixed(1) + ",") : "M" + X(p[0]).toFixed(1) + ",") + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: color, "stroke-width": s.width ?? 2, "stroke-linejoin": "round"});
     }
   }
   // Spikes past the axis: an arrow at the edge, labeled with the peak. Neighbors share one. A label goes on the
@@ -1398,14 +1538,16 @@ function loglog(box, series) {
   if (taus.includes(box._pin)) show(X(box._pin)); else box._pin = null;
 }
 let adevKey = "";
+// What the Allan chart is built from, and when it will reach further. A point at τ needs about 7τ of record
+// without a gap, so the long end fills in over days and weeks.
+function adevNow() {
+  const info = status?.adev_info?.phc ?? status?.adev_info?.sys, [tau, wait] = info?.next ?? [];
+  return !info ? null : `From ${dur(info.minutes * 60)} of history, worked out again every 10 minutes. `
+    + (info.run ? `The record has run ${dur(info.run * 60)} without a gap. ` : "The record has a gap right now. ")
+    + (wait ? `The next point, τ = ${tauLabel(tau)}, needs about ${dur(wait)} more without one.` : `The next point, τ = ${tauLabel(tau)}, is due at the next update.`);
+}
 function renderAdev(force) {
   const ref = status?.refclock, a = status?.adev ?? {}, sd = status?.stats?.["24h"]?.[ref ? "sys" : "phc"]?.sd, key = JSON.stringify([a, sd && +sd.toPrecision(2)]);
-  // Under the chart: what it is built from, and when it will reach further. A point at τ needs about 7τ of
-  // record without a gap, so the long end fills in over days and weeks.
-  const info = status?.adev_info?.phc ?? status?.adev_info?.sys, [tau, wait] = info?.next ?? [];
-  setText("adev-note", !info ? "" : `From ${dur(info.minutes * 60)} of history, worked out again every 10 minutes. `
-    + (info.run ? `The record has run ${dur(info.run * 60)} without a gap. ` : "The record has a gap right now. ")
-    + (wait ? `The next point, τ = ${tauLabel(tau)}, needs about ${dur(wait)} more without one.` : `The next point, τ = ${tauLabel(tau)}, is due at the next update.`));
   if (!force && key === adevKey) return;  // re-render only on new data: the noise floor moves with σ, but not by its last digits
   adevKey = key;
   const NAMES = ref ? {sys: ["System clock (Pi oscillator)", "--s1"]} : {phc: ["PHC (NIC oscillator)", "--s1"], sys: ["System clock (Pi oscillator)", "--s2"]};
@@ -1453,6 +1595,23 @@ function carried(pts, h, gap) {
   const last = pts[pts.length - 1], read = last?.from ?? last?.[0];
   return last && last[0] < h.now && h.now - read <= gap ? [...pts, Object.assign([h.now, last[1]], {from: read})] : pts;
 }
+// What the servers say together: at each reading, the middle one of every server's latest reading that is still
+// in force. chrony only compares against these servers, so it combines nothing itself; this is the page's own
+// consensus. No single server, or its network path, can move it, so it is the line to judge this clock by.
+function consensus(series, gap) {
+  const times = [...new Set(series.flatMap(s => s.pts.map(p => p[0])))].sort((a, b) => a - b), at = series.map(() => 0), out = [];
+  for (const t of times) {
+    const v = [];
+    series.forEach((s, i) => {
+      while (at[i] + 1 < s.pts.length && s.pts[at[i] + 1][0] <= t) at[i]++;
+      const p = s.pts[at[i]];
+      if (p && p[0] <= t && t - (p.from ?? p[0]) <= gap) v.push(p[1]);
+    });
+    v.sort((a, b) => a - b);
+    if (v.length >= 3) out.push([t, v.length % 2 ? v[v.length >> 1] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2]);
+  }
+  return out;
+}
 function renderHistory() {
   if (!history) return;
   const h = history, step = h.step, wide = Math.max(step * 1.5, 90);  // rows may be a minute apart
@@ -1461,6 +1620,8 @@ function renderHistory() {
   legend("legend-servo", servo.length > 1 ? servo : []);
   const falsetickers = new Set((status?.peers ?? []).filter(p => p.state === "x").map(p => p.name)), ask = Math.max(step * 4, 2400);
   const peers = Object.entries(h.peers).filter(([name]) => !falsetickers.has(name)).map(([name, pts]) => ({name, color: slotFor(name), pts: carried(pts, h, ask), gap: ask, hold: true}));
+  const mid = consensus(peers, ask);
+  if (mid.length) peers.push({name: "Median of all", color: "--ink", pts: mid, gap: ask, hold: true, width: 2.5});  // last, so it is drawn on top
   draw("plot-peers", box => plot(box, peers, h.since, h.now, {events: h.events}));
   legend("legend-peers", peers);
   const cast = Math.max(step * 1.5, 2700);  // broadcast values hold until the next upload
@@ -1477,11 +1638,11 @@ function renderHistory() {
 function buildCharts() {
   const charts = CHARTS.chrony, odd = charts.filter(c => !c.wide).length % 2;  // in two columns the last chart would sit alone
   charts.forEach((c, i) => $("charts-chrony").append(el("div", {class: "chart" + (c.wide ? " span" : "") + (odd && i === charts.length - 1 ? " fill" : "")},
-    el("div", {class: "head"}, el("h3", {id: c.id}, c.help ? tip(c.title, c.help) : c.title), el("div", {class: "legend", id: "legend-" + c.id})),
-    ...(c.sub ? [el("div", {class: "muted small"}, c.sub)] : []), el("div", {class: "plot", id: "plot-" + c.id, role: "img", tabindex: 0}))));
+    el("div", {class: "head"}, el("h3", {id: c.id}, tip(c.title, c.help, chartInfo(c))), el("div", {class: "legend", id: "legend-" + c.id})),
+    el("div", {class: "plot", id: "plot-" + c.id, role: "img", tabindex: 0}))));
   // An NTP card is a tile whose label is the heading of the chart under it; renderDetail() fills in the value and sub line.
   for (const c of CHARTS.ntp) $("cards-ntp").append(el("div", {class: "tile"},
-    el("div", {class: "head"}, el("h3", {class: "label", id: c.id}, tip(c.title, c.help)), el("div", {class: "legend", id: "legend-" + c.id})),
+    el("div", {class: "head"}, el("h3", {class: "label", id: c.id}, tip(c.title, c.help, chartInfo(c))), el("div", {class: "legend", id: "legend-" + c.id})),
     el("div", {class: "value", id: "value-" + c.id}, "—"), el("div", {class: "sub muted", id: "sub-" + c.id}, "\u00a0"),
     el("div", {class: "plot", id: "plot-" + c.id, role: "img", tabindex: 0})));
 }
@@ -1738,8 +1899,8 @@ function skyShow(key) {
   tip.style.top = (side != null ? Math.min(Math.max(0, p.y - h / 2), box.clientHeight - h) : p.y - h - 14 >= 0 ? p.y - h - 14 : p.y + 14) + "px";
 }
 function renderSatTable(sats) {
-  const head = (help, ...text) => el("span", {"data-tip": help, tabindex: 0}, ...text), wide = text => el("span", {class: "wide"}, text);
-  const rows = [row([head(HELP.satId, "Satellite"), el("th", {class: "wide"}, "Constellation"), head(HELP.satEl, "El", wide("evation")), head(HELP.satAz, "Az", wide("imuth")),
+  const head = (help, ...text) => el("span", {class: "hint", "data-tip": help, tabindex: 0}, ...text), wide = text => el("span", {class: "wide"}, text);
+  const rows = [row([head(HELP.satId, "Satellite"), el("th", {class: "wide"}, head(HELP.constellation, "Constellation")), head(HELP.satEl, "El", wide("evation")), head(HELP.satAz, "Az", wide("imuth")),
                      head(HELP.satSignal, "Signal", wide(" (dB-Hz)")), head(HELP.satState, "Status")], true)];
   for (const s of sats) {
     const tr = row([rowHead({}, el("span", {class: "sw", style: `background:${satColor(s)}`}), el("span", {class: "num"}, satName(s))),
@@ -1833,7 +1994,7 @@ function stored() {
 }
 function store(k, v) {  // added to what is stored, so a setting changed in another tab is not undone
   try { localStorage.setItem(STORE, JSON.stringify({...stored(), [k]: v})); }
-  catch (e) { $("opts-note").textContent = "This browser would not store the settings, so they last until the page is reloaded."; }
+  catch (e) { $("opts-note").hidden = false; $("opts-note").textContent = "This browser would not store the settings, so they last until the page is reloaded."; }
 }
 function applyTheme() {  // the colors are all in the CSS; without the attribute they follow the system
   const root = document.documentElement;
@@ -1958,6 +2119,7 @@ async function loadHistory(quiet) {  // quiet: a routine refresh, so don't dim t
 }
 
 // --- help hints ---
+for (const n of document.querySelectorAll("[data-info]:not([data-tip])")) n.dataset.tip = INFO[n.dataset.info] ? infoBody(INFO[n.dataset.info])[0].textContent : "";
 // A hint opens for the mouse over a label, for a finger that taps it, and for the keyboard when it gets focus;
 // Escape, a tap elsewhere or a scroll closes it. While it is open the label points at it, so a screen reader
 // reads it out with the label.
@@ -1966,12 +2128,14 @@ function hideHint() { $("hint").style.display = "none"; hinted?.removeAttribute(
 function showHint(t) {
   const h = $("hint"), r = t.getBoundingClientRect();
   if (hinted !== t) hideHint();
-  h.textContent = t.dataset.tip;
+  const info = INFO[t.dataset.info];
+  h.className = info ? "rich" : "";
+  h.replaceChildren(...(info ? infoBody(info) : [t.dataset.tip]));
   (hinted = t).setAttribute("aria-describedby", "hint");
   h.style.display = "block";
   const w = h.offsetWidth, hh = h.offsetHeight;
   h.style.left = Math.min(Math.max(8, r.left), innerWidth - w - 8) + "px";
-  h.style.top = (r.top - hh - 6 < 8 ? r.bottom + 6 : r.top - hh - 6) + "px";
+  h.style.top = Math.max(8, Math.min(r.top - hh - 6 < 8 ? r.bottom + 6 : r.top - hh - 6, innerHeight - hh - 8)) + "px";  // a long one stays on screen
 }
 // What a finger meant: the label it touched, or the one label of the table heading it touched.
 const tipFor = n => n.closest?.("[data-tip]") ?? n.closest?.("th")?.querySelector("[data-tip]");
