@@ -112,7 +112,7 @@ Environment variables (set in the systemd unit):
 
 To show a block of text below the stats (e.g. NTP client instructions), put an HTML snippet in `info.html` next to `time_status.py` (the `time_status_info` playbook variable), and restart the service. Scripts and styles in it are blocked by the page's CSP.
 
-The Settings section at the bottom of the page belongs to the viewer, not the server: theme (system, light or dark), a 12 or 24-hour local clock, and chart times in local time or UTC. They are stored in the browser, with the history range and which fold-out tables were left open, and never sent to the server.
+The Settings section at the bottom of the page belongs to the viewer, not the server: theme (system, light, dark, or "TrueTime": the front panel of a 1990s GPS time receiver, with a red LED clock and green LCD readouts, carried over from the chrony dashboard), a 12 or 24-hour local clock, and chart times in local time or UTC. They are stored in the browser, with the history range and which fold-out tables were left open, and never sent to the server.
 
 The charts can be read without a mouse: a tap opens a chart's readout and a sideways drag moves it; with the keyboard, Tab reaches each chart and the left and right arrow keys step through its samples (Shift for ten at a time, Escape to close). The page needs a browser from late 2020 or newer (Chrome 86, Firefox 79, Safari 14); the layout uses container queries where the browser has them and falls back to the window's width where it does not.
 

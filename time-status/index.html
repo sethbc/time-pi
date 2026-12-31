@@ -7,8 +7,8 @@
 <title>__TITLE__ · time status</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.5' fill='none' stroke='%2350fa7b' stroke-width='2'/%3E%3Cpath d='M8 4v4l3 2' fill='none' stroke='%2350fa7b' stroke-width='2'/%3E%3C/svg%3E">
 <style>
-/* Colors. The light values are the base. The Theme setting puts data-theme="light" or "dark" on <html> to
-   force one, and nothing to follow the system; color-scheme makes scrollbars and native controls match. */
+/* Colors. The light values are the base. The Theme setting puts data-theme="light", "dark" or "truetime" (at the
+   end of this sheet) on <html> to force one, and nothing to follow the system; color-scheme makes scrollbars and native controls match. */
 :root {
   color-scheme: light dark;
   --bg: #ffffff; --ink: #232333; --head: #232333; --muted: #6b6b6b; --line: #e6e6e6; --zero: #c3c2b7; --dots: #663399;
@@ -334,10 +334,57 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   #export-table a { position: relative; }
   #export-table a::after { content: ""; position: absolute; inset: -.65rem -.3rem; }
 }
+/* The TrueTime theme, from the chrony dashboard this page replaced: the front panel of a 1990s GPS time and
+   frequency receiver. A putty chassis, backlit green LCD panels for the readouts, a red seven-segment LED clock,
+   black keys and silkscreen lettering. It comes after the dark values so that it wins over them on a dark system,
+   and it sets every color they set. */
+:root[data-theme="truetime"] {
+  color-scheme: only light;
+  --bg: #e9e4d3; --ink: #1d2212; --head: #17246e; --muted: #575544; --line: #bcb69d; --zero: #8a8574; --dots: #17246e;
+  --link: #a3231a; --focus: #17246e;
+  --ok: #2c7a12; --info-bg: #dbe2a4; --info-edge: #5f683a; --warn: #d98b00; --warn-line: #8a5200; --bad: #a3231a; --none: #c8c2aa;
+  --pop: #c6d573; --pop-edge: #7f8747; --pop-shadow: 0 4px 14px rgba(0, 0, 0, .3);
+  --s1: #17246e; --s2: #a3231a; --s3: #0f6b52; --s4: #7d4a10; --s5: #9c2a68; --s6: #2c5c0e; --s7: #4b3aa8; --s8: #b0491a;
+  --lcd: #b4c74d; --lcd-ink: #1a2408; --lcd-dim: #33401a; --bezel: #8a8574; --key: #1d1d1b; --key-ink: #eae6d8;
+  --silk: "Century Gothic", CenturyGothic, "Avenir Next", Avenir, Futura, "Futura PT", "URW Gothic", "Avant Garde", Questrial, Verdana, sans-serif;
+}
+#ttlogo, #ttcap { display: none; }
+[data-theme="truetime"] #ttlogo { display: block; width: min(15rem, 60vw); height: auto; }
+[data-theme="truetime"] #ttcap { display: block; font-family: var(--silk); font-size: .75rem; letter-spacing: .34em; color: #1e2f8f; white-space: nowrap; }
+[data-theme="truetime"] :is(h1, h2, h3, th, summary, .links, .legend, .services, .clock-label, .label, .range button, .ev-more) { font-family: var(--silk); }
+[data-theme="truetime"] h1 { font-size: 1rem; font-weight: normal; letter-spacing: .14em; }
+[data-theme="truetime"] h2 { font-size: 1.2rem; letter-spacing: .16em; text-transform: uppercase; }
+[data-theme="truetime"] h3 { font-size: 1.1rem; letter-spacing: .04em; }
+/* LCD panels: the tiles, the three readouts under the clocks and the status. Inside one, the page's colors are the
+   LCD's own, so labels, dots and chart axes stay readable on the green. */
+[data-theme="truetime"] :is(.tile, .vital .value, .pill) {
+  --bg: var(--lcd); --ink: var(--lcd-ink); --muted: var(--lcd-dim); --line: #7f8747; --zero: #5f683a; --ok: #1f5c0a; --none: #94a343;
+  background: var(--lcd); color: var(--lcd-ink); border: 2px solid var(--bezel); border-radius: 4px; box-shadow: inset 0 3px 10px rgba(0, 0, 0, .3);
+}
+[data-theme="truetime"] .tile.warn { border-color: var(--warn-line); }
+[data-theme="truetime"] .tile.bad { border-color: var(--bad); }
+[data-theme="truetime"] .vital .value { width: fit-content; margin: .15rem auto; padding: .05em .6em; }
+/* Keys: the range and settings buttons and the fold-out tables' handles. The one pressed is lit like the LCD. */
+[data-theme="truetime"] .range { background: var(--key); border-color: #000; }
+[data-theme="truetime"] .range button { color: var(--key-ink); }
+[data-theme="truetime"] .range button + button { border-left-color: #000; }
+[data-theme="truetime"] .range button[aria-pressed="true"] { background: var(--lcd); color: var(--lcd-ink); box-shadow: none; }
+[data-theme="truetime"] :is(summary, .ev-more) { background: var(--key); color: var(--key-ink); border-color: #000; }
+@media (hover: hover) { [data-theme="truetime"] :is(.range button:not([aria-pressed="true"]), summary, .ev-more):hover { background: #3d3d39; color: #fff; } }
+/* The clocks: red LED digits behind dark glass. The page draws each digit's seven segments itself (see led() in
+   the script), so no font has to be fetched; a segment that is off stays faintly visible, as on the real thing. */
+[data-theme="truetime"] .clock-time { background: #170b07; color: #ff2f00; border: 2px solid var(--bezel); border-radius: 4px; padding: .16em .3em; box-shadow: inset 0 3px 12px rgba(0, 0, 0, .75); letter-spacing: 0; line-height: 1; }
+[data-theme="truetime"] .clock-time small { position: static; margin-left: .5em; font-family: var(--silk); font-size: .3em; color: #d94a17; letter-spacing: .08em; }
+.led { height: .95em; width: auto; margin: 0 .05em; vertical-align: middle; overflow: visible; transform: skewX(-6deg); }
+.led * { fill: #3a1109; }
+.led .on { fill: #ff2f00; }
 </style>
 </head>
 <body>
 <header>
+  <!-- Shown by the TrueTime theme only. "TrueTime" is traced from the XL-AK's front panel; "Pi" is drawn to match. -->
+  <svg id="ttlogo" viewBox="25 115 1140 205" role="img" aria-label="TrueTime Pi logo"><path fill="#17246e" d="M72 126c-6 1-9 5-15 14c-11 21-12 21 25 21c21 0 22 0 24 2c2 3 1 6-3 14c-1 1-3 4-4 5c0 2-2 5-4 7c-1 3-3 6-4 8c-3 4-3 6-7 11c-1 2-4 7-5 10c-2 3-5 8-6 10c-1 2-4 6-5 9c-4 6-10 16-12 19c-2 3-4 6-7 12c-3 6-7 13-10 19c-7 10-5 12 10 12c13 1 16 0 21-8c0-1 3-5 4-7c2-3 4-6 5-8c1-1 3-4 4-6c1-1 3-4 4-6c1-2 3-5 4-7c4-5 6-9 8-14c2-3 4-6 5-8c2-2 4-6 5-9c2-3 4-6 4-7c1-2 2-4 3-5c1-2 2-5 4-6c3-5 4-7 6-11c1-2 4-6 5-8c1-3 4-6 5-9c8-15 10-17 18-18c3-1 13-1 19-1c3 1 7 1 16 1l12 0l1-1c4-1 7-4 11-11c1-2 3-6 4-8c4-8 4-8 4-10l1-1l-1-1c-2-2-1-2-32-2c-21 0-29 0-33 0c-4-1-14-1-33-1c-17 0-27 0-28-1c-2 0-21 0-23 0z M461 130c-5 1-7 3-12 12c-1 3-3 6-4 8c-2 2-3 4-3 5l-1 2l0 2l0 2l0 1c1 0 2 1 3 2c1 0 8 0 20 0c29 0 31 0 32 4l1 2l0 1c0 2-1 4-4 9c-2 2-3 5-4 7c-2 4-3 6-8 13c-2 4-5 9-6 10c-1 2-3 5-4 7c-1 2-3 6-5 9c-1 2-3 5-4 7c-2 3-3 5-5 9c-1 1-3 4-4 6c-1 2-3 5-4 7c-1 2-3 5-4 8c-2 2-4 5-5 7c-1 2-3 6-6 10c-3 5-5 8-6 12l-3 6l0 1c0 5 5 6 19 5c10 0 12-1 18-12c1-2 3-4 4-6c3-3 4-5 8-11c3-7 7-13 11-19c1-2 3-6 4-8c2-3 4-7 6-10c2-4 4-7 5-9c1-2 3-5 4-7c2-3 4-6 4-7c1-1 3-5 5-8c4-5 10-17 14-23c2-3 4-6 9-12c2-3 4-5 9-5l2-1l22 0l22 0l2-1c4-1 7-4 14-17c1-2 3-5 4-7c3-5 3-7 0-9c-1 0-2 0-10 0l-5 0l-6 0l-5-1l-24 0l-24 0l-4 0l-4-1l-10 0c-7 1-11 1-14 0c-6 0-42 0-44 0z M197 176c-1 1-6 1-9 1c-18 1-31 9-40 23c-1 2-3 5-4 6c0 1-2 5-4 7c-1 3-3 6-4 8c-3 5-4 6-6 10c-2 2-3 5-4 7c-1 2-3 4-4 6c-1 1-2 4-3 6c-5 8-7 12-10 18c-5 7-5 8-8 12c-8 14-9 17-6 19l1 0l2 0c1 0 3 0 5 0c2 0 4 0 6 0c13 3 16 1 25-15c1-3 3-6 4-7c3-4 4-6 7-12c2-3 4-7 6-10c3-4 4-6 7-12c1-1 2-4 4-6c1-2 3-5 4-7c1-2 3-5 4-6c0-2 2-5 3-6c3-6 5-9 9-12c4-2 6-3 13-3c12 0 14-1 20-15l3-5l0-2c0-2-1-3-4-4c-4-1-13-1-17-1z M247 177c-5 1-7 4-12 12c-1 2-3 5-5 8c-1 2-4 5-5 8c-1 2-2 5-3 6c0 1-2 4-3 6c-2 3-4 6-5 9c-3 3-4 5-7 12c-1 2-2 3-4 6c-1 2-3 4-3 5c-3 6-8 15-11 19c-3 5-4 6-5 9l-1 2l0 4l0 3l1 2c2 7 6 11 12 13l1 0l7 0c4 0 8 0 9 1c1 0 4 0 6 0l4 0l3-1c4-1 4-1 7 0c7 1 12 2 16 1c13-3 14-3 22-9c9-7 12-9 17-20c1-2 3-4 4-6c2-3 3-4 5-7c2-5 7-13 10-17c5-7 8-12 10-16c3-6 5-10 12-20c1-3 4-7 5-9c2-2 4-6 5-8c3-4 3-6 3-8l0-1l-1-1c0-1-1-1-2-1l-1-1l-11 0l-11 0l-2 1c-5 1-7 3-11 11c-3 4-3 4-6 9c-3 4-5 8-7 13c-2 2-3 5-5 7c-2 4-3 5-6 9c-1 2-3 7-6 11c-2 4-5 9-6 11c-7 11-12 16-18 17l-1 1l-5 0c-7 0-10-1-12-3l-1-2l0-1c0-3 1-5 6-13c2-3 4-7 5-9c2-4 8-14 11-17c1-2 2-5 4-8c1-2 3-4 4-6c4-6 13-23 14-25c1-4 0-6-4-7c-2 0-21 0-23 0z M393 179c-8 1-18 4-22 7c-10 6-16 14-22 24c-1 2-3 4-3 5c-1 1-3 4-4 7c-2 3-5 7-6 10c-1 2-4 5-5 8c-1 2-3 6-5 8c-3 5-6 9-9 16c-2 3-4 6-5 7c-5 8-6 16-2 22c6 10 7 10 39 10c21 0 21 0 25-1c4-2 4-2 9-2c8-1 9-2 17-7c7-6 10-11 17-24c3-6 0-8-16-8c-11 0-12 0-17 3c-9 5-21 7-26 2c-4-4 2-16 10-18c3 0 11-1 15 0c5 0 41 0 43 0c5-1 10-7 21-28c1-2 3-6 5-9c6-10 7-14 5-19c-4-9-10-12-24-13c-13 0-18 0-23 1c-3 1-4 1-8 0c-3-1-7-1-9-1zM410 207c8 4 0 17-11 18c-12 2-17 1-17-5c0-9 8-14 22-14l4 0l2 1z M559 181c-8 1-13 5-21 22c-1 3-3 6-6 10c-5 8-6 10-10 18c-2 5-4 8-6 11c-5 7-8 11-10 15c-1 2-3 5-3 6c-2 2-2 3-4 8c-1 2-3 5-4 7c-2 2-3 5-4 7c-1 1-2 4-4 6c-3 5-3 6-3 8l0 2l0 1c1 1 1 1 2 2l1 0l5 1c16 0 19 0 22-4c4-4 10-12 13-17c2-5 7-12 10-16c1-3 3-6 5-9c1-2 3-6 4-8c5-7 9-14 11-18c1-3 3-6 4-7c1-2 4-5 5-8c2-2 4-6 5-8c14-22 15-27 10-28c-2-1-18-2-22-1z M643 182c-2 0-5 0-8 0c-10 0-14 1-24 8c-4 2-6 4-10 8c-5 6-5 6-12 18c-2 3-4 7-5 9c-1 1-3 4-4 5c-3 5-7 13-8 16c-3 5-6 10-9 15l-4 5l-4 8l-4 8l-3 6c-10 15-8 20 6 17c1 0 5-1 8-1c9-1 11-2 14-5c2-3 11-18 14-23c1-3 3-6 4-7c2-4 4-6 6-9c1-2 2-4 3-6c1-1 3-4 4-5c1-2 2-6 4-8c19-33 19-33 33-33l6 0l1 0c5 2 6 7 2 13c-1 2-4 6-6 10c-2 5-5 9-7 11c-2 3-3 6-5 10c-1 3-2 4-5 8c-2 4-4 8-6 11c-1 2-2 5-3 6c-1 2-3 4-4 6c-1 2-2 4-3 6c-6 9-7 14-4 16c4 1 23 1 26 0c3-2 11-12 18-24c1-2 3-6 4-7c2-2 3-5 4-7c2-3 3-6 5-8c3-5 8-12 10-16c1-1 2-4 3-6c3-4 4-6 6-9c7-14 13-19 22-19c17 0 18 3 9 18c-1 2-3 6-5 9c-2 4-2 5-6 10c-1 1-3 5-5 9c-2 4-5 8-6 10c-3 5-6 9-8 14c-3 5-5 9-9 15c-7 11-5 13 16 13l7 0l1-1c3-1 4-2 9-8c1-3 3-6 4-7c1-2 3-5 4-7c2-2 3-5 4-6c1-2 2-4 3-5c1-2 2-4 3-6c1-1 3-4 4-5c1-2 3-5 5-8c1-2 3-5 4-7c1-2 4-6 5-9c4-6 5-7 7-12c2-1 3-4 4-6c6-8 8-13 9-16c3-11-4-21-16-22c-3 0-104 0-108 0z M825 184c-14 2-25 8-31 17c-2 2-4 5-6 8c-5 7-6 8-9 13c-1 3-4 7-6 10c-2 3-4 7-5 9c-2 3-2 4-5 8c-1 1-2 3-4 6c-1 2-2 5-4 7c-4 6-9 16-12 22l-1 2l0 3l0 2l2 3c3 9 5 11 11 12l1 1l13 0c7 0 16 0 20 1c12 0 18 0 25-2c9-1 20-8 25-14c4-5 5-7 8-11c1-2 2-5 3-6c6-8 3-9-17-10c-10 0-11 0-17 4c-5 3-8 4-15 4c-11 0-14-4-7-14c4-7 10-9 23-7c6 0 15 0 30 0l12 0l2-1c6-2 10-6 17-21c1-2 3-6 5-8c8-13 9-17 8-23c-1-9-6-14-15-15c-3 0-48 0-51 0zM844 210c2 1 4 3 4 6l0 1l-1 2c-4 8-11 12-21 12c-7 0-10-2-10-6c0-9 11-16 24-16l3 0l1 1z"/><path fill="#a3231a" d="M1115 181c-8 1-12 5-21 22c-1 3-3 6-6 10c-5 8-6 10-10 18c-2 5-4 8-6 11c-5 7-8 11-10 15c-1 2-3 5-3 6c-2 2-2 3-4 8c-1 2-3 5-4 7c-1 2-3 5-4 7c-1 1-2 4-3 6c-3 5-4 6-4 8l0 2l0 1c1 1 1 1 2 2l1 0l5 1c16 0 19 0 22-4c4-4 10-12 13-17c3-5 7-12 10-16c1-3 3-6 5-9c1-2 3-6 5-8c4-7 8-14 10-18c2-3 3-6 4-7c2-2 4-5 5-8c2-2 4-6 5-8c14-22 15-27 10-28c-2-1-18-2-22-1z M915 307.8L892 307.8Q885 307.8 889.1 300.8L986.2 136Q992.1 126 1002.1 126L1083.1 126Q1117.1 126 1097 160L1075.2 197Q1055.2 231 1021.2 231L967.2 231L926.1 300.8Q922 307.8 915 307.8zM1004.3 168L991.9 189Q985.5 200 996.5 200L1028 200Q1039 200 1045.4 189L1057.8 168Q1064.3 157 1053.3 157L1021.8 157Q1010.8 157 1004.3 168z"/></svg>
+  <span id="ttcap">GPS TIME &amp; FREQUENCY</span>
   <h1>__TITLE__</h1>
   <div id="status" class="pill" role="status"><span class="dot"></span><span id="status-text">Connecting…</span></div>
   <div class="services" id="services" role="group" aria-label="Signal chain"></div>
@@ -795,14 +842,36 @@ function tick() {
     lastStep = Date.now(); skew0 = skew; samples.length = 0; bestRtt = Infinity;
     if (!document.hidden) loadStatus();
   }
+  renderClocks(); renderPulse(); renderDevice(); freshness();
+}
+function renderClocks() {
   const now = new Date(Date.now() + clockOffset), [time, half] = localTime(now);
-  setText("utc", now.toISOString().slice(11, 19));
+  showClock("utc", now.toISOString().slice(11, 19));
   setText("utc-date", DATE_UTC.format(now));
-  if ($("local").textContent !== time + half) $("local").replaceChildren(time, ...(half ? [el("small", {}, half)] : []));
+  showClock("local", time, half);
   setText("local-date", DATE_LOCAL.format(now));
   const zone = ZONE.formatToParts(now).find(p => p.type === "timeZoneName")?.value;
   setText("local-label", zone ? `Local (${zone})` : "Local");
-  renderPulse(); renderDevice(); freshness();
+}
+// A clock's digits, with AM or PM after them. In the TrueTime theme each character is a seven-segment LED digit,
+// and the time is there as text too, for a screen reader and for anyone who copies it.
+function showClock(id, time, half = "") {
+  const e = $(id), lit = document.documentElement.dataset.theme === "truetime";
+  if (e.textContent === time + half && e.dataset.led === String(lit)) return;
+  e.dataset.led = lit;
+  e.replaceChildren(...(lit ? [el("span", {class: "sr"}, time), ...[...time].map(led)] : [time]), ...(half ? [el("small", {}, half)] : []));
+}
+// Which of a digit's segments are lit: a is the top bar, then clockwise to f, and g is the middle bar.
+const LED = {0: "abcdef", 1: "bc", 2: "abdeg", 3: "abcdg", 4: "bcfg", 5: "acdfg", 6: "acdefg", 7: "abc", 8: "abcdefg", 9: "abcdfg", "-": "g"};
+const LED_SHAPE = {a: "3,1 13,1 14.5,2.5 13,4 3,4 1.5,2.5", b: "15,3 16.5,4.5 16.5,12 15,13.5 13.5,12 13.5,4.5", c: "15,14.5 16.5,16 16.5,23.5 15,25 13.5,23.5 13.5,16",
+  d: "3,24 13,24 14.5,25.5 13,27 3,27 1.5,25.5", e: "1,14.5 2.5,16 2.5,23.5 1,25 -0.5,23.5 -0.5,16", f: "1,3 2.5,4.5 2.5,12 1,13.5 -0.5,12 -0.5,4.5", g: "3,12.5 13,12.5 14.5,14 13,15.5 3,15.5 1.5,14"};
+function led(ch) {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), colon = !(ch in LED);  // a colon, or whatever a locale puts between the digits
+  const add = (tag, a) => { const n = document.createElementNS(ns, tag); for (const k in a) n.setAttribute(k, a[k]); svg.append(n); };
+  svg.setAttribute("class", "led"); svg.setAttribute("viewBox", colon ? "0 0 6 28" : "-1 0 18 28"); svg.setAttribute("aria-hidden", "true");
+  if (colon) for (const y of [7.5, 17.5]) add("rect", {x: 1.5, y, width: 3, height: 3, class: "on"});
+  else for (const [k, points] of Object.entries(LED_SHAPE)) add("polygon", {points, ...(LED[ch].includes(k) && {class: "on"})});
+  return svg;
 }
 function renderHero(s) {
   const sel = s.peers.find(p => p.state === "*" && p.err != null);
@@ -1693,14 +1762,14 @@ $("gnss-pos-toggle").addEventListener("click", () => { posShown = !posShown; ren
 
 // --- settings and export ---
 Object.assign(HELP, {
-  optTheme: "Light or dark colors for this page. System follows this device's own setting.",
+  optTheme: "Light or dark colors for this page. System follows this device's own setting. TrueTime is the look of a 1990s GPS time receiver's front panel.",
   optClock: "12-hour or 24-hour time for the Local clock at the top of the page. Auto uses what is usual for this browser's language.",
   optZone: "The time zone for times on the charts and in the tables. Local is this device's own zone.",
 });
 const STORE = "time-status";  // the one localStorage key: these settings and the history range, as JSON
 // Settings in the order shown: label, help, then [value, button text] for each choice.
 const OPTIONS = {
-  theme: ["Theme", HELP.optTheme, ["system", "System"], ["light", "Light"], ["dark", "Dark"]],
+  theme: ["Theme", HELP.optTheme, ["system", "System"], ["light", "Light"], ["dark", "Dark"], ["truetime", "TrueTime"]],
   clock: ["Local clock", HELP.optClock, ["auto", "Auto"], ["12", "12-hour"], ["24", "24-hour"]],
   zone: ["Chart times", HELP.optZone, ["local", "Local"], ["utc", "UTC"]],
 };
@@ -1732,6 +1801,7 @@ function store(k, v) {  // added to what is stored, so a setting changed in anot
 function applyTheme() {  // the colors are all in the CSS; without the attribute they follow the system
   const root = document.documentElement;
   if (prefs.theme === "system") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", prefs.theme);
+  renderClocks();  // the TrueTime theme draws them as LED digits
 }
 function setPref(k, v) {
   if (prefs[k] === v) return;
