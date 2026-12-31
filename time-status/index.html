@@ -25,7 +25,7 @@
 * { box-sizing: border-box; }
 html { font-family: Helvetica, Arial, sans-serif; font-size: 15px; line-height: 1.6; color: var(--ink); background: var(--bg); }
 body { margin: 0; }
-main { max-width: 920px; margin: 0 auto; padding: 1rem 1rem 0; }
+main { margin: 0 auto; padding: 1rem clamp(1rem, 3vw, 2.5rem) 0; }  /* full width: sections flow into columns below */
 a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--link); }
 /* Sizes match jeffgeerling.com: site name 3rem, h2 1.6rem, h3 1.4rem. */
 h1 { font-size: clamp(2rem, 8vw, 3rem); font-weight: bold; margin: 0; line-height: 1.2; overflow-wrap: anywhere; }
@@ -58,6 +58,7 @@ code { font-family: var(--mono); font-size: .9em; }
 
 .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
 @media (min-width: 640px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 1400px) { .tiles { grid-template-columns: repeat(8, 1fr); } #tiles-ntp .tile { grid-column: span 2; } }
 .tile { border: 1px solid var(--line); border-radius: 5px; padding: .55rem .7rem; min-width: 0; }
 .tile .label { color: var(--muted); font-size: .8rem; }
 .tile .value { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 1.35rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -68,6 +69,7 @@ code { font-family: var(--mono); font-size: .9em; }
 .range { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
 .range button { font: inherit; font-size: .85rem; color: inherit; background: none; border: 0; padding: .2rem .65rem; cursor: pointer; }
 .range button + button { border-left: 1px solid var(--line); }
+@media (pointer: coarse) { .range button { padding: .45rem .7rem; } }  /* room for a fingertip */
 .range button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 
 .chart { margin: 1.5rem 0 1.25rem; }
@@ -102,19 +104,25 @@ td.num, td .num { font-family: var(--mono); font-variant-numeric: tabular-nums; 
 @media (max-width: 520px) { table { font-size: .8rem; } th, td { padding: .3rem .3rem; } .wide { display: none; } }
 .sw { display: inline-block; width: .6rem; height: .6rem; border-radius: 2px; margin-right: .45rem; vertical-align: baseline; }
 
-/* Detail sections: smaller charts, two to a row where there's room. */
-.grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 1.75rem; }
-@media (min-width: 700px) {
-  .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .grid2 > .chart:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Sections flow into columns as the window widens: one on a phone, two from a tablet up, and the
+   detail charts (.many) three to five on wide monitors. */
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 2rem; align-items: start; }
+.cols > .chart, .cols > .block { margin: .75rem 0 1.25rem; min-width: 0; }
+@media (min-width: 880px) {
+  .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cols > .span { grid-column: span 2; }
 }
-.grid2 .chart { margin: 1.1rem 0 .4rem; }
-.grid2 h3 { font-size: 1.15rem; }
-.grid2 .plot { height: 150px; }
-.tiles + .chart { margin-top: 1.25rem; }
+@media (min-width: 880px) and (max-width: 1499.98px) { .cols > .fill { grid-column: span 2; } }  /* no half-empty last row */
+@media (min-width: 1500px) { .cols.many { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 2000px) { .cols.many { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 2600px) { .cols.many { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.many > .chart { margin: 1.1rem 0 .4rem; }
+.many h3 { font-size: 1.15rem; }
+.many .plot { height: 150px; }
+.tiles + .cols { margin-top: .5rem; }
 table.left th, table.left td { text-align: left; }
 table.left td:last-child { white-space: normal; width: 60%; }
-.scroll.tall { max-height: 21rem; overflow-y: auto; }
+.scroll.tall { max-height: 21rem; overflow-y: auto; max-width: 60rem; }
 
 .days { display: flex; gap: 2px; height: 26px; margin-top: 1rem; }
 .days span { flex: 1; border-radius: 2px; background: var(--none); }
@@ -150,6 +158,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
       <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
     </div>
   </div>
+  <div class="cols">
   <div class="chart">
     <div class="head"><h3 id="clock-offset">Clock offset vs GNSS</h3><div class="legend" id="legend-servo"></div></div>
     <div class="muted small">PHC vs GPS PPS (ts2phc) and system clock vs PHC (phc2sys, or chrony's PHC refclock); line is the mean, band is min–max. These are in-loop servo residuals, not absolute accuracy vs UTC.</div>
@@ -165,6 +174,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
       <p class="muted small">Offsets from <code>chronyc sources</code>, σ from <code>chronyc sourcestats</code>. State: * selected, + combined, - not combined, ? unusable or compare-only (noselect), x falseticker, ~ too variable.</p>
     </details>
   </div>
+  </div>
 
   <div class="bar">
     <h2 id="stability">Stability</h2>
@@ -172,16 +182,20 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
       <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
     </div>
   </div>
+  <div class="cols">
+  <div class="block">
   <div class="scroll"><table id="stats"></table></div>
   <div class="days" id="days"></div>
   <div class="days-legend muted small">
     <span>Time locked to GNSS, last 30 days (UTC)</span>
     <span><span class="dot ok"></span>≥ 99.9%<span class="dot warn"></span>≥ 99%<span class="dot bad"></span>&lt; 99%<span class="dot"></span>no data</span>
   </div>
+  </div>
   <div class="chart">
     <div class="head"><h3 id="allan-deviation"><span tabindex="0" data-tip="How much each oscillator's rate wanders when averaged over time τ. Lower is steadier: 1×10⁻⁹ means its rate varies by about 1 ns per second.">Frequency stability (Allan deviation)</span></h3><div class="legend" id="legend-adev"></div></div>
     <div class="muted small">Overlapping ADEV over all stored history, from each servo's per-minute frequency corrections against GPS. Only the part well above the dashed GPS PPS noise floor describes the oscillator itself.</div>
     <div class="plot" id="plot-adev"></div>
+  </div>
   </div>
 
   <div class="bar">
@@ -190,8 +204,11 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
       <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
     </div>
   </div>
+  <div class="cols">
+  <div class="block">
   <div class="scroll"><table id="constellations"></table></div>
   <p class="muted small" id="gnss-sub"></p>
+  </div>
   <div class="chart">
     <div class="head"><h3 id="constellation-offsets">Constellation time offsets</h3><div class="legend" id="legend-galmon"></div></div>
     <div class="muted small">Each GNSS system's time (median across observed satellites) vs its own UTC(<i>k</i>), as decoded by the Galmon GNSS monitoring network.</div>
@@ -202,6 +219,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
     </details>
     <p class="muted small"><span id="galmon-sub"></span><br>Sources: <a href="https://galmon.eu">Galmon.eu GNSS monitoring project</a>, <a href="https://www.bipm.org/en/time-ftp/circular-t">BIPM Circular T</a></p>
   </div>
+  </div>
 
   <div id="detail" hidden>
     <div class="bar">
@@ -211,7 +229,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
       </div>
     </div>
     <section class="tiles" id="tiles-chrony"></section>
-    <div id="charts-chrony"></div>
+    <div id="charts-chrony" class="cols many"></div>
 
     <div class="bar">
       <h2 id="ntp-service">NTP service</h2>
@@ -220,7 +238,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
       </div>
     </div>
     <section class="tiles" id="tiles-ntp"></section>
-    <div id="charts-ntp"></div>
+    <div id="charts-ntp" class="cols many"></div>
 
     <div class="bar">
       <h2 id="events">Events</h2>
@@ -629,7 +647,7 @@ function plot(box, series, x0, x1, o = {}) {
   const tip = el("div", {class: "tip"});
   box.replaceChildren(svg, tip);
   svg.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
-  svg.addEventListener("pointermove", ev => {
+  for (const type of ["pointermove", "pointerdown"]) svg.addEventListener(type, ev => {  // pointerdown: a tap on a phone
     const x = ev.offsetX; if (x < L) return;
     const t = x0 + (x - L) / (W - L - Rt) * span, lines = [], near = events.filter(e => Math.abs(X(e[0]) - x) <= 5);
     for (const s of series) {
@@ -681,7 +699,7 @@ function loglog(box, series) {
   box.replaceChildren(svg, tip);
   const taus = [...new Set(all.map(p => p[0]))].sort((a, b) => a - b);
   svg.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
-  svg.addEventListener("pointermove", ev => {
+  for (const type of ["pointermove", "pointerdown"]) svg.addEventListener(type, ev => {
     if (ev.offsetX < L) return;
     const tau = taus.reduce((a, b) => Math.abs(X(b) - ev.offsetX) < Math.abs(X(a) - ev.offsetX) ? b : a), tx = X(tau);
     cross.setAttribute("x1", tx); cross.setAttribute("x2", tx); cross.setAttribute("visibility", "visible");
@@ -727,14 +745,10 @@ function renderHistory() {
 // --- detail sections: chrony's own view, NTP load, events ---
 function buildCharts() {
   for (const [group, charts] of Object.entries(CHARTS)) {
-    const grid = el("div", {class: "grid2"});
-    for (const c of charts) {
-      const node = el("div", {class: "chart"},
-        el("div", {class: "head"}, el("h3", {id: c.id}, c.help ? tip(c.title, c.help) : c.title), el("div", {class: "legend", id: "legend-" + c.id})),
-        c.sub ? el("div", {class: "muted small"}, c.sub) : "", el("div", {class: "plot", id: "plot-" + c.id}));
-      (c.wide ? $("charts-" + group) : grid).append(node);
-    }
-    $("charts-" + group).append(grid);
+    const odd = charts.filter(c => !c.wide).length % 2;  // in two columns the last chart would sit alone
+    charts.forEach((c, i) => $("charts-" + group).append(el("div", {class: "chart" + (c.wide ? " span" : "") + (odd && i === charts.length - 1 ? " fill" : "")},
+      el("div", {class: "head"}, el("h3", {id: c.id}, c.help ? tip(c.title, c.help) : c.title), el("div", {class: "legend", id: "legend-" + c.id})),
+      c.sub ? el("div", {class: "muted small"}, c.sub) : "", el("div", {class: "plot", id: "plot-" + c.id}))));
   }
 }
 function renderDetail(s) {
