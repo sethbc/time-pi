@@ -332,7 +332,7 @@ else
   if [ -n "$IPADDR" ]; then ok "$IFACE has IP $IPADDR"
   else
     fail "$IFACE has no IPv4 address (PTP/NTP clients can't reach it)"
-    hint "DHCP doesn't work reliably on the i226; set a static IP with: sudo nmtui"
+    hint "Check the profile and the DHCP server: nmcli device show $IFACE ; or set a static IP with: sudo nmtui"
   fi
 
   if have ethtool; then
