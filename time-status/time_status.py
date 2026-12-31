@@ -3,17 +3,24 @@
 
 Python 3 stdlib only. See README.md for setup, data sources and security notes.
 """
+# One file on purpose: the unit runs it with `python3 -I`, which rules out a module of its own next to it.
+# pylint: disable=too-many-lines
 
 import base64
 import collections
+import csv
+import datetime
 import email.utils
+import functools
 import hashlib
 import html
+import io
 import ipaddress
 import json
 import math
 import os
 import re
+import select
 import socket
 import sqlite3
 import statistics
@@ -33,6 +40,7 @@ GPSD = ("127.0.0.1", int(os.environ.get("DASH_GPSD_PORT", "2947")))
 DB_PATH = os.environ.get("DASH_DB", os.path.join(os.environ.get("STATE_DIRECTORY", "."), "time-status.db"))
 POLL = 15           # seconds between chrony/systemd polls
 STALE = 10          # seconds before a servo or GNSS reading counts as stale
+SKY_STALE = 60      # seconds before gpsd's satellite list counts as stale
 REFRESH = 30        # seconds between precomputing DB-backed API results
 ADEV_EVERY = 600    # seconds between Allan deviation updates
 ADEV_BRIDGE = 10    # missing minutes bridged by holding the last frequency, instead of splitting the data
@@ -58,8 +66,10 @@ GALMON_KEYS = {"gps_utc": (0, "delta-utc"), "gst_utc": (2, "delta-utc"), "glo_ut
 OFFSET_RE = re.compile(r"offset\s+(-?\d{1,12})\s+s([0-2])\s+freq\s+([+-]?\d{1,12})")
 SERVO_SRC = {"ts2phc": "phc", "phc2sys": "sys"}
 HOSTNAME_RE = re.compile(r"[A-Za-z0-9.-]{1,64}")
+GPS_TIME_RE = re.compile(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(\.\d{1,9})?Z")  # gpsd's "time", always UTC
 
-# Detail sections (DASH_DETAIL=1): chrony's tracking values, NTP load, network throughput and an event log.
+# Detail sections (DASH_DETAIL=1): chrony's tracking values, NTP load, network throughput, an event log, what the
+# GNSS receiver says about each satellite, and CSV export of the stored history.
 # They say more about the host than a public page should, so they are off unless asked for.
 DETAIL = os.environ.get("DASH_DETAIL", "").lower() in ("1", "true", "yes", "on")
 NTP_STATS = os.environ.get("DASH_NTP_STATS", "/run/time-status-ntp/stats.json")  # left by the --ntp-stats helper
@@ -68,6 +78,13 @@ CLIENT_ACTIVE = 3600  # seconds since a client's last request for it to count as
 RATE_WINDOW = 300     # seconds the live request and throughput rates are averaged over
 GRACE = 90            # seconds after start before a status change is logged as an event
 START = time.time()
+# Where the receiver is stays out of the detail sections unless asked for separately (DASH_POSITION=1).
+POSITION = DETAIL and os.environ.get("DASH_POSITION", "").lower() in ("1", "true", "yes", "on")
+# Viewers that can watch pulses live; 0: none. Never more than half the connections, so the page itself stays reachable.
+PULSE_STREAMS = min(MAX_CONN // 2, max(0, int(os.environ.get("DASH_PULSE_STREAMS", "8"))))
+PULSE_PER_ADDR = max(1, PULSE_STREAMS // 2)  # of those, the most to one address
+PULSE_LIFE = 600  # seconds a pulse stream lasts before the browser has to reconnect
+PULSE_IDLE = 15   # seconds without a pulse before a stream sends a keep-alive
 # `chronyc -c tracking` fields 4-12, in order.
 TRACK_KEYS = ("sys", "last", "rms", "freq", "resid", "skew", "rdelay", "rdisp", "interval")
 DETAIL_MEANS = ("sel", "combined", "last", "rms", "freq", "resid", "skew", "rdelay", "rdisp", "err", "nmea", "nmea_sd",
@@ -87,6 +104,10 @@ det = {"acc": {}, "ntp": collections.deque(), "net": collections.deque(), "selec
 db_lock = threading.Lock()
 cache = {}  # precomputed by refresher()
 state = {"db": None, "page": b"", "csp": ""}
+pulse = {"n": 0, "last": None}  # GPS pulses as ts2phc logs them, for the /api/pulse streams
+pulse_cv = threading.Condition()
+pulse_streams = collections.Counter()  # open /api/pulse streams by viewer address; guarded by pulse_cv
+polls = {}  # minute -> [status polls, those that found the headline status ok]; flush_minute() takes them
 
 
 def log(msg):
@@ -99,15 +120,53 @@ def finite(x, lo=-1e12, hi=1e12):
         return None
     try:
         x = float(x)
-    except ValueError:
+    except (ValueError, OverflowError):  # not a number, or an integer too large to be a float
         return None
     return x if math.isfinite(x) and lo <= x <= hi else None
 
 
 # ---------------------------------------------------------------- sources ----
 
+def gps_time(text):
+    """gpsd's time of a report, e.g. "2026-12-30T21:42:34.000Z", as epoch seconds; None if it isn't one."""
+    m = GPS_TIME_RE.fullmatch(text) if isinstance(text, str) else None
+    if not m:
+        return None
+    try:
+        day = datetime.datetime(*map(int, m.groups()[:6]), tzinfo=datetime.timezone.utc)
+    except ValueError:  # no such date or time of day
+        return None
+    return finite(day.timestamp() + float(m[7] or 0), 0, 1e11)
+
+
+def tpv_position(m):
+    """Where a TPV report puts the receiver, in degrees and metres, and how sure it is; None for what it leaves out."""
+    alt = finite(m.get("altMSL"), -1e3, 1e5)
+    return {"lat": finite(m.get("lat"), -90, 90), "lon": finite(m.get("lon"), -180, 180),
+            "alt": finite(m.get("alt"), -1e3, 1e5) if alt is None else alt,  # before gpsd 3.20 there is only "alt"
+            "eph": finite(m.get("eph"), 0, 1e5), "epv": finite(m.get("epv"), 0, 1e5)}
+
+
+def satellite(s):
+    """One entry of gpsd's sky list: constellation, signal and use; with DETAIL also number, direction and health."""
+    out = {"g": int(finite(s.get("gnssid"), 0, 7) or 0), "ss": finite(s.get("ss"), 0, 99) or 0,
+           "u": s.get("used") is True}
+    if DETAIL:
+        num = finite(s.get("svid"), 1, 999) or finite(s.get("PRN"), 1, 999)
+        out.update(id=int(num) if num else None, az=finite(s.get("az"), 0, 360), el=finite(s.get("el"), -90, 90),
+                   h=int(finite(s.get("health"), 0, 2) or 0))
+    return out
+
+
 def handle_gpsd(m):
-    """Keep fix quality and per-constellation signal; never position, PRN, azimuth or elevation."""
+    """Keep what the page shows of a gpsd report, and nothing else.
+
+    Always: fix mode, leap seconds, PDOP and TDOP, and each satellite's constellation, signal strength and whether
+    it is used. Without the detail sections that is all: never position, satellite numbers, azimuth or elevation,
+    which would give away where the antenna is. With them (DETAIL) also the receiver's reported time, HDOP, VDOP
+    and GDOP, and each satellite's number, azimuth, elevation and health. With POSITION as well, also latitude,
+    longitude, altitude above mean sea level and the receiver's horizontal and vertical error estimates.
+    """
     if not isinstance(m, dict):
         return
     with lock:
@@ -118,16 +177,17 @@ def handle_gpsd(m):
             g.update(mode=int(mode or 0), ts=time.time())
             if leap is not None:
                 g["leap"] = int(leap)
+            if DETAIL:
+                g["time"] = gps_time(m.get("time"))
+            if POSITION:
+                g["pos"] = tpv_position(m)
         elif m.get("class") == "SKY":
-            for k in ("pdop", "tdop"):
+            for k in ("pdop", "tdop", "hdop", "vdop", "gdop") if DETAIL else ("pdop", "tdop"):
                 if k in m:
                     g[k] = finite(m[k], 0, 100)
             sats = m.get("satellites")
             if isinstance(sats, list):
-                live["sats"] = [{"g": int(finite(s.get("gnssid"), 0, 7) or 0),
-                                 "ss": finite(s.get("ss"), 0, 99) or 0,
-                                 "u": s.get("used") is True}
-                                for s in sats[:MAX_SATS] if isinstance(s, dict)]
+                live["sats"] = [satellite(s) for s in sats[:MAX_SATS] if isinstance(s, dict)]
                 g["sky_ts"] = time.time()
 
 
@@ -143,7 +203,7 @@ def gpsd_reader():
                         break
                     try:
                         handle_gpsd(json.loads(line))
-                    except ValueError:
+                    except (ValueError, RecursionError):  # not JSON, or nested too deeply to parse
                         continue
         except OSError as e:
             log(f"gpsd: {e}")
@@ -176,6 +236,16 @@ def handle_journal(e):
         chrony_event(msg)
     elif ident in SERVO_SRC and (m := OFFSET_RE.search(msg)):
         record(SERVO_SRC[ident], int(m[1]), int(m[2]), int(m[3]))
+        if ident == "ts2phc":
+            note_pulse(finite(e.get("__REALTIME_TIMESTAMP"), 0, 1e17), int(m[1]), int(m[2]))
+
+
+def note_pulse(logged_us, offset_ns, servo_state):
+    """Tell the /api/pulse streams about a GPS pulse: ts2phc logs a servo line for each one it timestamps."""
+    with pulse_cv:
+        pulse["n"] += 1
+        pulse["last"] = {"t": round(logged_us / 1e6 if logged_us else time.time(), 6), "o": offset_ns, "s": servo_state}
+        pulse_cv.notify_all()
 
 
 def chrony_event(msg):
@@ -472,9 +542,8 @@ def note_boot():
     db_exec("INSERT OR REPLACE INTO meta VALUES ('boot_id', ?)", (boot,))
 
 
-def note_status(now):
+def note_status(now, text):
     """Log a change of the headline status, e.g. losing or regaining GNSS lock."""
-    text = api_status()["status_text"]
     if det["status"] not in (None, text) and now - START > GRACE:  # starting up isn't a change
         add_event("status", text)
     det["status"] = text
@@ -558,7 +627,7 @@ def db_exec(sql, args=(), many=False):
 def gnss_summary():
     """Called with `lock` held."""
     g, now = live["gnss"], time.time()
-    sats = live["sats"] if now - g.get("sky_ts", 0) < 60 else []
+    sats = live["sats"] if now - g.get("sky_ts", 0) < SKY_STALE else []
     used = [s for s in sats if s["u"]]
     return {
         "fix": g.get("mode", 0) if now - g.get("ts", 0) < STALE else 0,
@@ -566,6 +635,23 @@ def gnss_summary():
         "cno": sum(s["ss"] for s in used) / len(used) if used else None,
         "pdop": g.get("pdop"), "tdop": g.get("tdop"), "leap": g.get("leap"),
     }
+
+
+def gnss_detail():
+    """The receiver's own report, for the detail sections. Called with `lock` held, and only with DETAIL.
+
+    Its time and how long ago that arrived, every DOP, and every satellite in its sky list, with or without a
+    signal. Where it is ("pos") only with POSITION, and then only while it has a fix.
+    """
+    g, now = live["gnss"], time.time()
+    sats = live["sats"] if now - g.get("sky_ts", 0) < SKY_STALE else []
+    out = {"time": g.get("time"), "age": now - g["ts"] if "ts" in g else None, "nsat": len(sats),
+           **{k: g.get(k) for k in ("hdop", "vdop", "pdop", "tdop", "gdop")},
+           "sats": [{k: s[k] for k in ("g", "id", "az", "el", "ss", "u", "h")} for s in sats]}
+    if POSITION:
+        fix = "pos" in g and g.get("mode", 0) >= 2 and now - g.get("ts", 0) < STALE
+        out["pos"] = g["pos"] if fix else dict.fromkeys(("lat", "lon", "alt", "eph", "epv"))
+    return out
 
 
 def flush():
@@ -579,13 +665,22 @@ def flush():
 
 
 def flush_minute():
-    """Write the minute that just ended to the DB. Its servo buckets are already there."""
+    """Write the minute that just ended to the DB. Its servo buckets are already there.
+
+    A minute is locked when the whole chain was, as the headline status has it: the PHC's servo locked for at
+    least half of its samples, and the status ok (GNSS fix, PHC and system clock locked, chrony answering) at
+    least half of the times the poller looked. Minutes stored before the second test was added only have the
+    first.
+    """
     minute = int(time.time()) // 60 * 60 - 60
     with lock:
         gnss = gnss_summary()
     n, total = db_exec("SELECT SUM(n), SUM(total) FROM offsets WHERE src='phc' AND ts>=? AND ts<?",
                        (minute, minute + 60))[0]
-    locked = bool(total and n >= total / 2)
+    seen, good = polls.pop(minute // 60, (0, 0))
+    for old in [k for k in polls if k < minute // 60]:  # a minute that was never flushed
+        del polls[old]
+    locked = bool(total and n >= total / 2) and (not seen or 2 * good >= seen)
     db_exec("INSERT OR REPLACE INTO minutes VALUES (?,?,?,?,?,?)",
             (minute, int(locked), gnss["used"], gnss["seen"], gnss["fix"], read_temp()))
 
@@ -672,15 +767,20 @@ def poller():
             tracking, peers, track = poll_chrony()
             now = time.time()
             record_phc_refclock(peers, track and track["freq"], now)
-            new = [(int(now - p["lastrx"]), p["name"], p["offset"]) for p in peers
-                   if p["mode"] == "^" and p["lastrx"] < POLL and p["reach"] != "0" and p["offset"] is not None]
+            new = [(int(now - p["lastrx"]), p["name"], p["meas"]) for p in peers  # the reading itself, as measured
+                   if p["mode"] == "^" and p["lastrx"] < POLL and p["reach"] != "0" and p["meas"] is not None]
             if new:
                 db_exec("INSERT INTO peers VALUES (?,?,?)", new, many=True)
             with lock:
                 live.update(chrony=tracking, peers=peers)
+            status = api_status()
+            if now - START > GRACE:  # the first polls after a start can come before any servo line has been read
+                seen = polls.setdefault(int(now) // 60, [0, 0])
+                seen[0] += 1
+                seen[1] += int(status["status"] == "ok")
             if DETAIL:
                 record_detail(now, track)
-                note_status(now)
+                note_status(now, status["status_text"])
                 flush_detail()
             flush()
             if int(now) // 60 != last_minute:
@@ -692,6 +792,103 @@ def poller():
         except sqlite3.Error as e:
             log(f"db: {e}")
         time.sleep(POLL - time.time() % POLL)
+
+
+# ---------------------------------------------------------------- export ----
+
+EXPORT_ROWS = 512   # rows read and sent at a time
+EXPORT_RETRY = 10   # seconds a second export is told to wait for the first
+EXPORT_HOST = re.sub(r"[^A-Za-z0-9.-]+", "-", TITLE)[:64].strip(".-") or "time-status"  # for the file's name
+FORMULA_START = ("=", "+", "-", "@", "\t", "\r")  # what makes a spreadsheet read a cell as a formula
+export_slot = threading.BoundedSemaphore(1)  # one export at a time
+
+
+def csv_text(value):
+    """A text cell as a spreadsheet will read it literally: one that starts like a formula gets an apostrophe."""
+    return "'" + value if isinstance(value, str) and value.startswith(FORMULA_START) else value
+
+
+@functools.lru_cache(maxsize=1024)
+def export_server(name):
+    """A server as the export names it: never by a private or LAN address."""
+    return csv_text(lan_safe(name))
+
+
+def export_offsets(row):
+    """A servo bucket with the mean and standard deviation of its locked samples; both empty if it has none."""
+    when, ts, src, total, n, total_ns, sumsq, lo, hi, freq = row
+    try:
+        mean = total_ns / n
+        sd = math.sqrt(max(0.0, sumsq / n - mean * mean))
+    except (TypeError, ValueError, ArithmeticError):  # no locked samples, or not a row as flush() writes them
+        mean = sd = None
+    return when, ts, csv_text(src), total, n, mean, sd, lo, hi, freq
+
+
+def export_peer(row):
+    return row[0], row[1], export_server(row[2]), row[3]
+
+
+def export_event(row):
+    return row[0], row[1], csv_text(row[2]), csv_text(row[3])
+
+
+# Each dataset: its columns after time_utc and ts, the query for its rows from a given time on (oldest first, in
+# an order its index already has, so nothing is sorted), and what turns a row into a line where they differ.
+EXPORTS = {
+    "offsets": (("clock", "samples", "locked_samples", "mean_ns", "sd_ns", "min_ns", "max_ns", "freq_ppb"),
+                "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ts, 'unixepoch'), ts, src, total, n, sum, sumsq, min, max, freq "
+                "FROM offsets WHERE ts>=? ORDER BY ts, src", export_offsets),
+    "minutes": (("locked", "sats_used", "sats_seen", "fix", "temp_c"),
+                "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ts, 'unixepoch'), ts, locked, used, seen, fix, temp "
+                "FROM minutes WHERE ts>=? ORDER BY ts", None),
+    "servers": (("server", "offset_s"),
+                "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ts, 'unixepoch'), ts, name, offset "
+                "FROM peers WHERE ts>=? ORDER BY ts, rowid", export_peer),
+    "chrony": (("sel", "combined", "last_s", "last_min_s", "last_max_s", "rms_s", "freq_ppm", "resid_ppm", "skew_ppm",
+                "rdelay_s", "rdisp_s", "err_s", "nmea_s", "nmea_sd_s", "req_per_s", "drop_per_s", "clients", "active",
+                "rx_bytes_per_s", "tx_bytes_per_s", "temp_c"),  # one per DETAIL_COLS, in order
+               "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ts, 'unixepoch'), ts, sel, combined, last, last_min, last_max, "
+               "rms, freq, resid, skew, rdelay, rdisp, err, nmea, nmea_sd, req, drop_rate, clients, active, rx, tx, "
+               "temp FROM chrony WHERE ts>=? ORDER BY ts", None),
+    "gnss": (("gps_utc_ns", "gst_utc_ns", "glo_utc_ns", "bds_utc_ns", "gst_gps_ns", "glo_gps_ns"),
+             "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ts, 'unixepoch'), ts, gps_utc, gst_utc, glo_utc, bds_utc, gst_gps, "
+             "glo_gps FROM galmon WHERE ts>=? ORDER BY ts", None),
+    "events": (("event", "detail"),
+               "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', ts, 'unixepoch'), ts, kind, detail "
+               "FROM events WHERE ts>=? ORDER BY ts, rowid", export_event),
+}
+EXPORT_RANGES = {**RANGES, "all": None}  # seconds back from now; None: everything stored
+# The only query strings /api/export.csv answers: both parameters, once each, in either order.
+EXPORT_QUERIES = {query: (name, key) for name in EXPORTS for key in EXPORT_RANGES
+                  for query in (f"data={name}&range={key}", f"range={key}&data={name}")}
+
+
+def export_chunks(name, since):
+    """One dataset as CSV, oldest row first, in chunks of EXPORT_ROWS rows; the first chunk is the header line.
+
+    It reads through a connection of its own, so `db_lock` is never held, and the database is in WAL mode, where
+    a reader does not hold up the writer. fetchmany() keeps memory flat however much is stored.
+    """
+    cols, sql, line = EXPORTS[name]
+    db = sqlite3.connect(DB_PATH)
+    try:
+        db.execute("PRAGMA query_only=ON")
+        cur = db.execute(sql, (since,))
+        rows = [("time_utc", "ts", *cols)]
+        while rows:
+            text = io.StringIO()
+            csv.writer(text, lineterminator="\r\n").writerows(rows)
+            yield text.getvalue().encode("utf-8", "replace")
+            try:
+                rows = cur.fetchmany(EXPORT_ROWS)
+            except sqlite3.Error as e:  # the response has begun, so all that is left is to end the file here
+                log(f"export {name}: {e}")
+                return
+            if line:
+                rows = [line(r) for r in rows]
+    finally:
+        db.close()
 
 
 # ------------------------------------------------------------------- api ----
@@ -731,10 +928,10 @@ def window_stats():
         w["avail"] = locked / total if total else None
         w["minutes"] = total  # recorded minutes; less than the window early on or after downtime
         out[label] = w
-    days = {d: l / c for d, c, l in db_exec(
+    days = {d: (l / c, c) for d, c, l in db_exec(
         "SELECT ts/86400, COUNT(*), SUM(locked) FROM minutes WHERE ts>=? GROUP BY 1",
-        ((now // 86400 - 29) * 86400,))}
-    out["days"] = [[d * 86400, days.get(d)] for d in range(now // 86400 - 29, now // 86400 + 1)]
+        ((now // 86400 - 29) * 86400,))}  # per UTC day: the share locked, and the minutes on record
+    out["days"] = [[d * 86400, *days.get(d, (None, 0))] for d in range(now // 86400 - 29, now // 86400 + 1)]
     # Lock streak ends at the last unlocked minute, or a gap of more than 5 minutes in the record.
     row = db_exec("SELECT ts, locked FROM (SELECT ts, locked, ts - LAG(ts) OVER (ORDER BY ts) AS gap "
                   "FROM minutes) WHERE locked=0 OR gap>300 OR gap IS NULL ORDER BY ts DESC LIMIT 1")
@@ -748,11 +945,18 @@ def fresh(servo):
 
 
 def public_peer(peer, names):
-    """A source as the API gives it: never its address; the detail sections add its last answer and raw offset."""
+    """A source as the API gives it: never its address.
+
+    An NTP server's offset is the reading itself, as measured when chrony last asked it. chrony's own copy of it,
+    shifted for every correction made to the clock since, is not a measurement; the detail sections give that as
+    `adj`, with how long ago the source last answered.
+    """
     out = {k: v for k, v in peer.items() if k not in ("addr", "lastrx", "meas")}
     out["name"] = names[peer["name"]]
+    if peer["mode"] == "^" and peer["meas"] is not None:
+        out["offset"] = peer["meas"]
     if DETAIL:
-        out.update(meas=peer["meas"], lastrx=peer["lastrx"] if peer["lastrx"] < 1 << 31 else None)
+        out.update(adj=peer["offset"], lastrx=peer["lastrx"] if peer["lastrx"] < 1 << 31 else None)
     return out
 
 
@@ -762,11 +966,27 @@ def detail_status(names):
         return {}
     with lock:
         out = dict(live["detail"] or dict.fromkeys(("track", "ntp", "net")))
+        out["gnss"] = gnss_detail()
     if out["track"]:  # name the reference as the sources table does
         track = dict(out["track"])
         track["ref"] = names.get(track["ref"], track["ref"])
         out["track"] = track
     return {"detail": out}
+
+
+def headline(chrony, phc, sys_clk, gnss):
+    """The page's status, as (level, text): the first stage of the chain that is not as it should be."""
+    phc_fresh, sys_fresh = bool(phc and fresh(phc)), bool(sys_clk and fresh(sys_clk))
+    faults = (
+        (not chrony, "bad", "NTP service down"),
+        (not phc_fresh, "warn", "No PPS data from ts2phc"),
+        (phc_fresh and phc["state"] != 2, "warn", "PHC not locked to PPS"),
+        # The system clock (what NTP serves) must track the PHC too, when its offsets are known.
+        (bool(sys_clk) and not sys_fresh, "warn", "No system clock data"),
+        (sys_fresh and sys_clk["state"] != 2, "warn", "System clock not following PHC"),
+        (gnss["fix"] < 2, "warn", "Locked to PPS, no GNSS fix"),
+    )
+    return next(((level, text) for bad, level, text in faults if bad), ("ok", "Locked to GNSS"))
 
 
 def api_status():
@@ -783,46 +1003,56 @@ def api_status():
     peers = [public_peer(p, names) for p in peers]
     phc = servo.get("phc")
     sys_clk = servo.get("sys")
-    # The system clock (what NTP serves) must track the PHC too, when its offsets are known.
-    phc_ok = (phc and fresh(phc) and phc["state"] == 2
-              and (not sys_clk or (fresh(sys_clk) and sys_clk["state"] == 2)))
-    # Health from each data source's freshness, not systemd state (a running daemon can still be stuck).
-    sources = [{"name": "gpsd", "ok": gnss_age < STALE}, {"name": "chrony", "ok": chrony is not None},
-               {"name": "ts2phc", "ok": bool(phc and fresh(phc))}]
+    # Health from each data source's freshness, not systemd state (a running daemon can still be stuck). `locked`
+    # says whether a source that is fresh is also doing its job: a fix, or a servo that has locked.
+    sources = [{"name": "gpsd", "ok": gnss_age < STALE, "locked": gnss["fix"] >= 2},
+               {"name": "chrony", "ok": chrony is not None},
+               {"name": "ts2phc", "ok": bool(phc and fresh(phc)), "locked": bool(phc and phc["state"] == 2)}]
     if sys_clk:  # from phc2sys logs or chrony's PHC refclock
-        sources.append({"name": "chrony PHC" if sys_clk["via"] == "chrony" else "phc2sys", "ok": fresh(sys_clk)})
-    if not chrony:
-        status = ("bad", "NTP service down")
-    elif phc_ok and gnss["fix"] >= 2:
-        status = ("ok", "Locked to GNSS")
-    elif phc_ok:
-        status = ("warn", "Locked to PPS, no GNSS fix")
-    else:
-        status = ("warn", "Holdover")
+        sources.append({"name": "chrony PHC" if sys_clk["via"] == "chrony" else "phc2sys", "ok": fresh(sys_clk),
+                        "locked": sys_clk["state"] == 2})
+    status = headline(chrony, phc, sys_clk, gnss)
     return {"status": status[0], "status_text": status[1], "servo": servo, "gnss": gnss, "sats": sats,
             "chrony": chrony, "peers": peers, "sources": sources, "temp": read_temp(),
             "stats": cached("stats", window_stats), "adev": adev, "galmon": galmon, "cirt": live["cirt"],
-            "now": time.time(), **detail_status(names)}
+            "now": time.time(), "pulse": bool(PULSE_STREAMS), **detail_status(names)}
+
+
+def carry_in(rows, before):
+    """A range's rows with the one row from just before it in front, when there is one.
+
+    Not when the range's first row is no later than it: a bucket's time is rounded down, so the first bucket can
+    itself begin before the range does.
+    """
+    return rows if not before or (rows and before[0][0] >= rows[0][0]) else before + rows
 
 
 def api_history(span):
     now = int(time.time())
     step = max(BUCKET, span // 300 // BUCKET * BUCKET)
     since = now - span
-    out = {"step": step, "since": since, "now": now, "servo": {}, "peers": {}, "galmon": {}}
-    for src in ("phc", "sys"):
-        rows = db_exec("SELECT ts/?*? AS b, SUM(n), SUM(sum), MIN(min), MAX(max) FROM offsets "
+    out = {"step": step, "since": since, "now": now, "servo": {}, "freq": {}, "peers": {}, "galmon": {}}
+    for src in ("phc", "sys"):  # offsets in s; the servo's frequency correction in ppb, weighted by its samples
+        rows = db_exec("SELECT ts/?*? AS b, SUM(n), SUM(sum), MIN(min), MAX(max), "
+                       "SUM(freq*n)/SUM(CASE WHEN freq IS NOT NULL THEN n END) FROM offsets "
                        "WHERE src=? AND ts>=? AND n>0 GROUP BY b ORDER BY b", (step, step, src, since))
         if rows:
-            out["servo"][src] = [[b, s / n * 1e-9, lo * 1e-9, hi * 1e-9] for b, n, s, lo, hi in rows]
+            out["servo"][src] = [[b, s / n * 1e-9, lo * 1e-9, hi * 1e-9] for b, n, s, lo, hi, _ in rows]
+            out["freq"][src] = [[r[0], round(r[5], 3)] for r in rows if r[5] is not None]
     with lock:
         peers = [p for p in live["peers"] if p["mode"] == "^"]
     for name, shown in display_names(peers).items():
         rows = db_exec("SELECT ts/?*? AS b, AVG(offset) FROM peers WHERE name=? AND ts>=? GROUP BY b ORDER BY b",
                        (step, step, name, since))
-        out["peers"][shown] = [list(r) for r in rows]
+        # And the last reading before the range, at its own time: a server asked every quarter of an hour then
+        # still has a line on a ten-minute chart.
+        out["peers"][shown] = [list(r) for r in carry_in(rows, db_exec(
+            "SELECT ts, offset FROM peers WHERE name=? AND ts<? AND ts>=? ORDER BY ts DESC LIMIT 1",
+            (name, since, since - 2400)))]
     rows = db_exec("SELECT ts/?*? AS b, AVG(gps_utc), AVG(gst_utc), AVG(glo_utc), AVG(bds_utc), AVG(gst_gps), "
                    "AVG(glo_gps) FROM galmon WHERE ts>=? GROUP BY b ORDER BY b", (step, step, since))
+    rows = carry_in(rows, db_exec("SELECT ts, gps_utc, gst_utc, glo_utc, bds_utc, gst_gps, glo_gps FROM galmon "
+                                  "WHERE ts<? AND ts>=? ORDER BY ts DESC LIMIT 1", (since, since - 3 * GALMON_EVERY)))
     for i, k in enumerate(GALMON_KEYS, 1):
         out["galmon"][k] = [[r[0], r[i] * 1e-9] for r in rows if r[i] is not None]
     if DETAIL:
@@ -861,17 +1091,62 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "time-status"
     timeout = 10  # seconds; drops slow or idle clients
 
-    def send(self, code, body, ctype, cache_control):
+    begun = False  # an answer has been started, so an error can no longer be reported with a status of its own
+
+    def start(self, code, ctype, cache_control, headers=()):
+        """Status line and headers. With no Content-Length among them, the body runs until the connection ends."""
+        self.begun = True
         self.send_response(code)
         self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache_control)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", state["csp"])
+        for name, value in headers:
+            self.send_header(name, value)
         self.end_headers()
+
+    def send(self, code, body, ctype, cache_control):
+        self.start(code, ctype, cache_control, [("Content-Length", str(len(body)))])
         if self.command != "HEAD":
             self.wfile.write(body)
+
+    def pulses(self):
+        """Server-sent events, one for each GPS pulse ts2phc timestamps, to at most PULSE_STREAMS viewers at once."""
+        if self.command == "HEAD":
+            self.start(200, "text/event-stream", "no-store")
+            return
+        addr = self.client_address[0]
+        with pulse_cv:  # a slot, unless all are taken or this address already has its share of them
+            free = sum(pulse_streams.values()) < PULSE_STREAMS and pulse_streams[addr] < PULSE_PER_ADDR
+            if free:
+                pulse_streams[addr] += 1
+            seen = pulse["n"]
+        if not free:
+            self.send(503, b"Busy\n", "text/plain; charset=utf-8", "no-store")
+            return
+        try:
+            self.start(200, "text/event-stream", "no-store", headers=[("X-Accel-Buffering", "no")])
+            # The browser reconnects when the stream ends; a short wait, so no pulse is missed in between.
+            self.wfile.write(b"retry: 250\n\n")
+            end = time.monotonic() + PULSE_LIFE
+            while time.monotonic() < end and not self.gone():
+                with pulse_cv:
+                    if pulse["n"] == seen:
+                        pulse_cv.wait(PULSE_IDLE)
+                    new, seen, last = pulse["n"] != seen, pulse["n"], pulse["last"]
+                self.wfile.write(b"data: " + to_json(last) + b"\n\n" if new else b": idle\n\n")
+        except OSError:  # the viewer left, or stopped reading
+            pass
+        finally:
+            with pulse_cv:
+                pulse_streams[addr] -= 1
+                if not pulse_streams[addr]:
+                    del pulse_streams[addr]
+
+    def gone(self):
+        """Has the viewer closed the connection? It sends nothing after its request, so anything to read is the end."""
+        return bool(select.select([self.connection], [], [], 0)[0]) and not self.connection.recv(1, socket.MSG_PEEK)
 
     def do_GET(self):  # pylint: disable=invalid-name
         url = urlsplit(self.path)
@@ -884,18 +1159,52 @@ class Handler(BaseHTTPRequestHandler):
                 span = HISTORY_QUERIES[url.query]
                 self.send(200, cached(f"hist-{span}", lambda: to_json(api_history(span))),
                           "application/json", f"max-age={REFRESH}")
+            elif url.path == "/api/pulse" and not url.query and PULSE_STREAMS:
+                self.pulses()
+            elif url.path == "/api/export.csv" and DETAIL:
+                self.export(url.query)
             else:
                 self.send(404, b"Not found\n", "text/plain; charset=utf-8", "max-age=300")
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             pass
         except Exception as e:  # pylint: disable=broad-exception-caught
             log(f"http: {type(e).__name__}: {e}")
+            if self.begun:  # part of an answer is out already: nothing to add to it
+                return
             try:
                 self.send(500, b"Internal error\n", "text/plain; charset=utf-8", "no-store")
             except OSError:
                 pass
 
     do_HEAD = do_GET
+
+    def export(self, query):
+        """CSV download of stored history: `?data=<name>&range=<range|all>` and nothing else, one at a time."""
+        name, key = EXPORT_QUERIES.get(query, (None, None))
+        if not name:
+            self.send(404, b"Not found\n", "text/plain; charset=utf-8", "max-age=300")
+            return
+        stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+        headers = [("Content-Disposition", f'attachment; filename="{EXPORT_HOST}-{name}-{key}-{stamp}.csv"')]
+        if self.command == "HEAD":  # the headers alone, without taking the one export slot
+            self.start(200, "text/csv; charset=utf-8", "no-store", headers=headers)
+            return
+        if not export_slot.acquire(blocking=False):  # pylint: disable=consider-using-with
+            busy = b"Busy\n"
+            self.start(503, "text/plain; charset=utf-8", "no-store",
+                       [("Content-Length", str(len(busy))), ("Retry-After", str(EXPORT_RETRY))])
+            self.wfile.write(busy)
+            return
+        chunks = export_chunks(name, int(time.time()) - EXPORT_RANGES[key] if EXPORT_RANGES[key] else 0)
+        try:
+            first = next(chunks)  # opens the database and starts the query, while an error can still be answered
+            self.start(200, "text/csv; charset=utf-8", "no-store", headers=headers)
+            self.wfile.write(first)
+            for chunk in chunks:
+                self.wfile.write(chunk)
+        finally:  # also when the viewer goes away or stalls: the write raises once the socket times out
+            chunks.close()
+            export_slot.release()
 
     def send_error(self, code, message=None, explain=None):
         """Minimal error body for malformed requests, without echoing anything back."""

@@ -127,9 +127,15 @@ time_status_enabled: false
 time_status_port: 80
 time_status_title: "{{ inventory_hostname }}"
 # Also show chrony's tracking values, NTP requests and clients, network throughput and an
-# event log (what the chrony dashboard below shows, in one page). These say more about the
-# host than a public page should: leave this off if the page is reachable from the internet.
+# event log (what the chrony dashboard below shows, in one page), the GNSS receiver's sky
+# view and satellite list, and CSV export of the history. These say more about the host,
+# and about where it is, than a public page should: leave this off if the page is reachable
+# from the internet.
 time_status_detail: false
+# With time_status_detail on, also show the GNSS receiver's position. This puts the
+# receiver's coordinates (latitude, longitude, altitude) on the page, so only turn it on
+# for a page that nobody else can reach. It does nothing without time_status_detail.
+time_status_position: false
 # Optional HTML block below the stats, e.g. how to use a public NTP server.
 time_status_info: ''
 # time_status_info: |

@@ -10,6 +10,9 @@ Environment="DASH_TITLE={{ time_status_title }}"
 {% if time_status_detail | default(false) | bool %}
 Environment=DASH_DETAIL=1
 {% endif %}
+{% if time_status_position | default(false) | bool %}
+Environment=DASH_POSITION=1
+{% endif %}
 Restart=on-failure
 RestartSec=5
 

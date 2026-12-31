@@ -7,238 +7,571 @@
 <title>__TITLE__ · time status</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.5' fill='none' stroke='%2350fa7b' stroke-width='2'/%3E%3Cpath d='M8 4v4l3 2' fill='none' stroke='%2350fa7b' stroke-width='2'/%3E%3C/svg%3E">
 <style>
+/* Colors. The light values are the base. The Theme setting puts data-theme="light", "dark" or "truetime" (at the
+   end of this sheet) on <html> to force one, and nothing to follow the system; color-scheme makes scrollbars and native controls match. */
 :root {
-  --bg: #ffffff; --ink: #232333; --head: #232333; --muted: #737373; --line: #e6e6e6; --zero: #c3c2b7; --dots: #663399;
-  --link: rgba(80, 250, 123, 0.9);
-  --ok: #0ca30c; --ok-ink: #006300; --info-bg: #edf9f0; --info-edge: #0ca30c; --warn: #fab219; --bad: #d03b3b; --none: #d9d9d9;
-  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #e87ba4; --s6: #008300; --s7: #6250d6; --s8: #e34948;
+  color-scheme: light dark;
+  --bg: #ffffff; --ink: #232333; --head: #232333; --muted: #6b6b6b; --line: #e6e6e6; --zero: #c3c2b7; --dots: #663399;
+  --link: #1a9c3e; --focus: #005fcc;
+  --ok: #0ca30c; --info-bg: #edf9f0; --info-edge: #0ca30c; --warn: #fab219; --warn-line: #b97c00; --bad: #d03b3b; --none: #d9d9d9;
+  --pop: #ffffff; --pop-edge: #c9c9c9; --pop-shadow: 0 4px 14px rgba(0, 0, 0, .14);
+  --s1: #2a78d6; --s2: #eb6834; --s3: #149a6b; --s4: #b87a00; --s5: #db5a92; --s6: #008300; --s7: #6250d6; --s8: #e34948;
   --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --pad: clamp(1rem, 3vw, 2.5rem);  /* the page's side padding; the bar that sticks to the top reaches across it */
 }
+:root[data-theme="light"] { color-scheme: only light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+/* The dark values apply when the system is dark and light is not forced, or when dark is forced. CSS cannot
+   share one set of declarations between a media query and a selector, so they are written out twice:
+   the two blocks below must stay identical, line for line. --warn fills cells and dots; --warn-line is the
+   same warning as a thin line or a border, which needs more contrast on white. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #202124; --ink: #ffffff; --head: #dddddd; --muted: #b0b0b0; --line: #3a3a3a; --zero: #5a5a5a; --dots: #0066ff;
-    --link: rgba(80, 250, 123, 0.45);
-    --ok-ink: #50fa7b; --none: #3a3a3a; --info-bg: #26332b; --info-edge: #50fa7b;
+    --link: rgba(80, 250, 123, 0.45); --focus: #8ab4f8;
+    --none: #3a3a3a; --info-bg: #26332b; --info-edge: #50fa7b; --warn-line: #fab219;
+    --pop: #2d2e33; --pop-edge: #55565c; --pop-shadow: 0 4px 14px rgba(0, 0, 0, .5);
     --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
   }
 }
+:root[data-theme="dark"] {
+    --bg: #202124; --ink: #ffffff; --head: #dddddd; --muted: #b0b0b0; --line: #3a3a3a; --zero: #5a5a5a; --dots: #0066ff;
+    --link: rgba(80, 250, 123, 0.45); --focus: #8ab4f8;
+    --none: #3a3a3a; --info-bg: #26332b; --info-edge: #50fa7b; --warn-line: #fab219;
+    --pop: #2d2e33; --pop-edge: #55565c; --pop-shadow: 0 4px 14px rgba(0, 0, 0, .5);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+}
 * { box-sizing: border-box; }
-html { font-family: Helvetica, Arial, sans-serif; font-size: 15px; line-height: 1.6; color: var(--ink); background: var(--bg); }
-body { margin: 0; }
-main { max-width: 920px; margin: 0 auto; padding: 1rem 1rem 0; }
+/* 93.75% is 15px at the browser's default size, and follows the viewer's own font size setting.
+   scroll-padding keeps a linked heading, and anything Tab moves to, clear of the bar that sticks to the top. */
+html { font-family: Helvetica, Arial, sans-serif; font-size: 93.75%; line-height: 1.6; color: var(--ink); background: var(--bg); scroll-padding-top: 3.5rem; }
+body { margin: 0; padding: 1rem var(--pad) 0; }  /* full width: sections flow into columns below */
 a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--link); }
-/* Sizes match jeffgeerling.com: site name 3rem, h2 1.6rem, h3 1.4rem. */
-h1 { font-size: clamp(2rem, 8vw, 3rem); font-weight: bold; margin: 0; line-height: 1.2; overflow-wrap: anywhere; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+[data-tip]:focus-visible, summary:focus-visible { border-radius: 3px; }
+/* h2 1.6rem and h3 1.4rem match jeffgeerling.com; the site name is smaller than there so that the clocks lead. */
+h1 { font-size: clamp(1.6rem, 5vw, 2.2rem); font-weight: bold; margin: 0; line-height: 1.2; word-break: break-word; overflow-wrap: anywhere; }
 h2, h3 { font-weight: normal; line-height: 1.2; color: var(--head); }
-h2 { font-size: 1.6rem; margin: 1.3em 0 .5em; }
+h2 { font-size: 1.6rem; margin: 2rem 0 .5rem; }
 h3 { font-size: 1.4rem; margin: 0; }
-h2[id], h3[id] { scroll-margin-top: 1rem; }
+h2[id], h3[id] { scroll-margin-top: .5rem; }
 .anchor { border: 0; margin-left: .35em; color: var(--muted); opacity: 0; }
-h2:hover .anchor, h3:hover .anchor, .anchor:focus { opacity: 1; }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+@media (hover: none) { .anchor { display: none; } }  /* nothing to hover: the section links do the job */
 .muted, .sub { color: var(--muted); }
 .small { font-size: .85rem; }
 .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+sub, sup { font-size: .75em; line-height: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }  /* for screen readers only */
 
-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem 1rem; }
+header { display: flex; flex-direction: column; align-items: center; gap: .6rem; text-align: center; }
 .pill { display: inline-flex; align-items: center; gap: .45rem; border: 1px solid var(--line); border-radius: 99px; padding: .25rem .8rem; white-space: nowrap; }
 .dot { width: .65rem; height: .65rem; border-radius: 50%; background: var(--none); flex: none; }
-.ok .dot, .dot.ok { background: var(--ok); }
-.warn .dot, .dot.warn { background: var(--warn); }
-.bad .dot, .dot.bad { background: var(--bad); }
+.dot.ok { background: var(--ok); }
+.dot.warn { background: var(--warn); }
+.dot.bad { background: var(--bad); }
+/* The chain from the antenna to the NTP port, a dot for each stage. */
+.services { display: flex; flex-wrap: wrap; justify-content: center; gap: .15rem .55rem; font-size: .8rem; }
+.services span { display: inline-flex; align-items: center; gap: .35rem; }
+.services .dot { width: .55rem; height: .55rem; }
 
-.info { margin: 1.5rem 0 0; padding: .7rem 1rem; background: var(--info-bg); border-left: 4px solid var(--info-edge); border-radius: 5px; overflow-wrap: anywhere; }
+.info { max-width: 60rem; margin: 1.5rem 0 0; padding: .7rem 1rem; background: var(--info-bg); border-left: 4px solid var(--info-edge); border-radius: 5px; word-break: break-word; overflow-wrap: anywhere; }
 .info h2 { margin: 0 0 .3rem; font-size: 1.2rem; }
 .info p, .info ul { margin: .3rem 0; }
 .info ul { padding-left: 1.2rem; }
 code { font-family: var(--mono); font-size: .9em; }
 
-.clock { margin: 1.25rem 0 1rem; }
-#utc { font-family: var(--mono); font-size: clamp(2.2rem, 9vw, 3.2rem); line-height: 1.1; letter-spacing: -.02em; }
-#utc small { font-size: .45em; color: var(--muted); letter-spacing: 0; }
-
-.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
-@media (min-width: 640px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+@media (min-width: 640px) { .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1400px) { .tiles { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+/* Text wraps instead of being cut: the tiles of a row stay one height, and nothing is lost on a screen that cannot hover. */
 .tile { border: 1px solid var(--line); border-radius: 5px; padding: .55rem .7rem; min-width: 0; }
+.tile.warn { border-color: var(--warn-line); }
+.tile.bad { border-color: var(--bad); }
 .tile .label { color: var(--muted); font-size: .8rem; }
-.tile .value { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 1.35rem; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile .sub { font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile .label .dot { display: inline-block; width: .5rem; height: .5rem; margin-right: .35rem; }
+.tile .value { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 1.35rem; line-height: 1.3; word-break: break-word; overflow-wrap: anywhere; }
+.tile .value.long { font-size: 1rem; line-height: 1.75; }
+.tile .sub { font-size: .8rem; word-break: break-word; overflow-wrap: anywhere; }
+main > .tiles { padding-bottom: 1.25rem; }  /* padding: a margin would vanish into the next heading's */
 
-.bar { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem; margin: 2rem 0 .5rem; }
-.bar h2 { margin: 0; }
-.range { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
-.range button { font: inherit; font-size: .85rem; color: inherit; background: none; border: 0; padding: .2rem .65rem; cursor: pointer; }
+/* Segmented buttons: the history range, and the choices in Settings. */
+.range { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; }
+.range button { font: inherit; font-size: .85rem; color: var(--muted); background: none; border: 0; padding: .2rem .65rem; cursor: pointer; }
 .range button + button { border-left: 1px solid var(--line); }
-.range button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.range button:first-child { border-radius: 4px 0 0 4px; }
+.range button:last-child { border-radius: 0 4px 4px 0; }
+@media (hover: hover) { .range button:hover { color: var(--ink); background: var(--line); } }
+.range button[aria-pressed="true"] { color: var(--ink); background: var(--line); box-shadow: inset 0 -2px 0 var(--ink); }
+.range button:focus-visible { position: relative; z-index: 1; outline-offset: 1px; }  /* above its neighbours, so the ring is whole */
+@media (pointer: coarse) { .range button { min-width: 44px; min-height: 44px; } }  /* room for a fingertip */
+
+/* ---- section links and the one history range --------------------------- */
+/* From 800px links and range share one bar that sticks to the top. Below that the links are an ordinary row
+   and only the range sticks, with its seven buttons sharing the width. */
+.jump { display: contents; }
+.links { display: flex; flex-wrap: wrap; gap: 0 1.1rem; margin-bottom: .25rem; font-size: .9rem; }
+.links a { border: 0; color: var(--muted); padding: .3rem 0; }
+.links a[hidden] { display: none; }
+.links a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+@media (hover: hover) { .links a:hover { color: var(--ink); } }
+@media (pointer: coarse) { .links a { padding: .7rem 0; } }
+.pick { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .6rem; margin: 0 calc(-1 * var(--pad)) 1rem; padding: .35rem var(--pad); background: var(--bg); border-bottom: 1px solid var(--line); }
+.pick .range { flex: 1; display: flex; }
+.pick .range button { flex: 1; min-width: 0; padding-left: 0; padding-right: 0; }
+#zone-note { border: 0; white-space: nowrap; }
+#history-note { flex-basis: 100%; }
+#history-note:empty { display: none; }
+@media (min-width: 800px) {
+  .jump { display: flex; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; position: sticky; top: 0; z-index: 5; margin: 0 calc(-1 * var(--pad)) 1rem; padding: .35rem var(--pad); background: var(--bg); border-bottom: 1px solid var(--line); }
+  .links { margin: 0; }
+  .pick { position: static; flex: none; justify-content: flex-end; margin: 0; padding: 0; border: 0; }
+  .pick .range { flex: none; display: inline-flex; }
+  .pick .range button { flex: none; padding-left: .65rem; padding-right: .65rem; }
+  #history-note { text-align: right; }
+}
 
 .chart { margin: 1.5rem 0 1.25rem; }
 .chart .head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; align-items: baseline; }
 .legend { display: flex; flex-wrap: wrap; gap: .2rem .9rem; font-size: .8rem; color: var(--muted); }
+/* A legend with many entries is a row of buttons: one singles its series out, and again brings the rest back. */
+.leg { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.leg[aria-pressed="true"] { color: var(--ink); }
+@media (pointer: coarse) { .leg { padding: .3rem 0; } }
 .key { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: .35rem; border-radius: 1px; }
 .key.dash { height: 0; border-top: 2px dashed; border-radius: 0; }
-.plot { position: relative; height: 170px; margin-top: .3rem; transition: opacity .2s; }
+/* Plots are a little taller on a window that is both wide and tall. */
+.plot { position: relative; height: clamp(170px, min(9vw, 20vh), 240px); margin-top: .3rem; transition: opacity .2s; }
 .plot.loading { opacity: .5; }
-.plot svg { display: block; overflow: visible; }
+/* A sideways drag over a chart moves its readout; up and down still scrolls the page, and two fingers still zoom. */
+.plot svg { display: block; overflow: visible; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; }
+.plot line { shape-rendering: crispEdges; }  /* grid lines one device pixel wide, not two at half strength */
+.plot .dim { opacity: .15; }
 .plot .empty { height: 100%; display: grid; place-items: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 5px; font-size: .9rem; }
 .axis { fill: var(--muted); font: 11px var(--mono); }
 .axis.spike { fill: var(--ink); stroke: var(--bg); stroke-width: 3px; paint-order: stroke; }
-.axis.sup { font: 12px Helvetica, Arial, sans-serif; }
-.tip { position: absolute; top: 0; pointer-events: none; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: .3rem .5rem; font-size: .8rem; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.12); display: none; z-index: 2; }
+/* One surface for everything that pops up: the charts' readouts and the help hints. */
+.tip, #hint { background: var(--pop); color: var(--ink); border: 1px solid var(--pop-edge); border-radius: 5px; box-shadow: var(--pop-shadow); padding: .4rem .55rem; font-size: .8rem; line-height: 1.35; pointer-events: none; display: none; }
+.tip { position: absolute; top: 0; max-width: 100%; white-space: nowrap; z-index: 2; }
+.tip > div { overflow: hidden; text-overflow: ellipsis; }
+#hint { position: fixed; z-index: 10; max-width: 260px; }
 [data-tip] { cursor: help; }
-#hint { position: fixed; z-index: 10; max-width: 260px; pointer-events: none; background: var(--ink); color: var(--bg); border-radius: 5px; padding: .4rem .55rem; font-size: .8rem; line-height: 1.35; display: none; }
+@media (hover: none) {  /* nothing shows a help cursor here, so mark what can be tapped and give a fingertip room */
+  [data-tip] { text-decoration: underline dotted var(--muted); text-underline-offset: .25em; }
+  .tile [data-tip], th [data-tip], td [data-tip] { padding-block: .35rem; }
+}
 .tip b { font-family: var(--mono); font-weight: bold; }
-.tip b.sup { font-family: Helvetica, Arial, sans-serif; }
 .tip .t { color: var(--muted); }
 
-.scroll { overflow-x: auto; }
+.scroll { overflow-x: auto; padding: 4px; margin: -4px; }  /* the padding leaves room for focus rings on the cells */
 details { margin-top: .5rem; }
-summary { cursor: pointer; color: var(--muted); font-size: .9rem; width: max-content; }
-summary:hover { color: var(--ink); }
-details[open] summary { margin-bottom: .25rem; }
+summary { cursor: pointer; width: max-content; max-width: 100%; border: 1px solid var(--line); border-radius: 5px; padding: .2rem .65rem; font-size: .85rem; }  /* drawn as a button, like the range */
+@media (hover: hover) { summary:hover { background: var(--line); } }
+@media (pointer: coarse) { summary { padding: .6rem .7rem; } }
+details[open] summary { margin-bottom: .5rem; }
 table { border-collapse: collapse; width: 100%; font-size: .9rem; }
 th, td { padding: .35rem .5rem; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
 th { font-weight: normal; color: var(--muted); font-size: .8rem; }
+th[scope="row"] { color: inherit; font-size: inherit; }
 th:first-child, td:first-child { text-align: left; padding-left: 0; }
-td.num, td .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-@media (max-width: 520px) { table { font-size: .8rem; } th, td { padding: .3rem .3rem; } .wide { display: none; } }
+td.num, td .num, th .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+td .dot { display: inline-block; width: .5rem; height: .5rem; margin-right: .35rem; }
+.state-word { display: none; margin-left: .6rem; color: var(--muted); font-size: .8rem; }
+@media (min-width: 1000px) { .state-word { display: inline; } }
+.narrow-only { display: none; }
+/* A table in a narrow box gets smaller type and tighter cells, and sheds its .wide columns when even that does
+   not fit. The box is what counts, not the window: a column of a two-column tablet is as narrow as a phone.
+   The media query does the same for a browser without container queries. */
+.cols > .block, .cols > details, .chart.boxed { container-type: inline-size; }
+@container (max-width: 26rem) { table { font-size: .8rem; } th, td { padding: .3rem; } th:first-child, td:first-child { padding-left: 0; } }
+@container (max-width: 42rem) { #peers { font-size: .8rem; } #peers th, #peers td { padding: .3rem; } #peers th:first-child, #peers td:first-child { padding-left: 0; } }
+@container (max-width: 34rem) { #peers .wide { display: none; } .narrow-only { display: inline; } }
+@media (max-width: 520px) { table { font-size: .8rem; } th, td { padding: .3rem .3rem; } .wide { display: none; } .narrow-only { display: inline; } }
 .sw { display: inline-block; width: .6rem; height: .6rem; border-radius: 2px; margin-right: .45rem; vertical-align: baseline; }
 
-/* Detail sections: smaller charts, two to a row where there's room. */
-.grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 1.75rem; }
-@media (min-width: 700px) {
-  .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .grid2 > .chart:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Sections flow into columns as the window widens: one on a phone, two from a tablet up, and the
+   detail charts (.many) three to five on wide monitors. */
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 2rem; align-items: start; }
+.cols > .chart, .cols > .block, .stack > .chart { margin: .75rem 0 1.25rem; min-width: 0; }
+.cols > .stack { min-width: 0; }
+.cols > details { margin: -.5rem 0 1.25rem; min-width: 0; }
+.cols > details .scroll { max-width: 80rem; }
+.cols > .block { max-width: 46rem; }
+.chart > div.small, .chart > p, .block > p, details > p { max-width: 40rem; text-wrap: pretty; }  /* a line length that reads */
+@media (min-width: 740px) {
+  .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cols > .span { grid-column: span 2; }
 }
-.grid2 .chart { margin: 1.1rem 0 .4rem; }
-.grid2 h3 { font-size: 1.15rem; }
-.grid2 .plot { height: 150px; }
-.tiles + .chart { margin-top: 1.25rem; }
-table.left th, table.left td { text-align: left; }
-table.left td:last-child { white-space: normal; width: 60%; }
-.scroll.tall { max-height: 21rem; overflow-y: auto; }
+@media (min-width: 740px) and (max-width: 879.98px) { .cols { column-gap: 1.25rem; } }
+/* The last of the chrony charts takes two columns wherever that fills its row; at five columns nothing has to. */
+@media (min-width: 740px) and (max-width: 2599.98px) { .cols > .fill { grid-column: span 2; } }
+@media (min-width: 1500px) { .cols.many { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 2000px) { .cols.many { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 2600px) { .cols.many { grid-template-columns: repeat(5, minmax(0, 1fr)); } .cols.many > .span { grid-column: auto; } }
+/* Plots in a row end on one line whatever sits above them (a caption of three lines, a legend that wraps):
+   the charts are as tall as their row, and what comes just before the plot takes up the slack. */
+.level, .many { align-items: stretch; }
+.level > .chart, .many > .chart { display: flex; flex-direction: column; }
+.level > .chart > :nth-last-child(2), .many > .chart > :nth-last-child(2) { flex: 1 0 auto; }
+.many h3 { font-size: 1.15rem; }
+.many .plot { height: clamp(150px, min(6.5vw, 16vh), 190px); }
+.tiles + .cols { margin-top: .5rem; }
+/* On a very wide window Stability and Satellites sit side by side, each with its own two columns. */
+@media (min-width: 2000px) { .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2rem; align-items: start; } }
 
+/* A day of the lock strip says its grade twice, by color and by how full the cell is. */
 .days { display: flex; gap: 2px; height: 26px; margin-top: 1rem; }
-.days span { flex: 1; border-radius: 2px; background: var(--none); }
-.days span.ok { background: var(--ok); } .days span.warn { background: var(--warn); } .days span.bad { background: var(--bad); }
+.days span { flex: 1; border-radius: 2px; background: linear-gradient(to top, var(--none) 4px, transparent 4px); }
+.days span.ok { background: var(--ok); }
+.days span.warn { background: linear-gradient(to top, var(--warn) 70%, transparent 70%); }
+.days span.bad { background: linear-gradient(to top, var(--bad) 40%, transparent 40%); }
+.days span.part { opacity: .55; }
+.days-axis { display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--muted); margin-top: 2px; }
 .days-legend { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; margin-top: .3rem; }
-.days-legend .dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 2px; margin: 0 .25rem 0 .5rem; vertical-align: baseline; }
-
+.days-legend .dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 2px; margin: 0 .25rem 0 .5rem; vertical-align: baseline; }
+.days-legend .dot:first-child { margin-left: 0; }
 
 footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted var(--dots); font-size: .85rem; }
-.services { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; margin-bottom: .6rem; }
-.services span { display: inline-flex; align-items: center; gap: .35rem; }
+
+/* ---- hero: clocks, vitals, pulse light -------------------------------- */
+.hero { margin: 1.25rem 0 1.5rem; text-align: center; }
+.clocks { display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem 2rem; max-width: 64rem; margin: 0 auto; }
+.clock-label, .clock-date { color: var(--muted); font-size: .85rem; }
+.clock-time { display: inline-block; position: relative; font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: clamp(2.6rem, 7vw, 4.4rem); line-height: 1.1; letter-spacing: -.02em; white-space: nowrap; }
+.clock-time small { position: absolute; left: 100%; bottom: .22em; margin-left: .3em; font-size: .4em; line-height: 1; color: var(--muted); letter-spacing: 0; }  /* AM/PM hangs outside, so the digits stay centered */
+/* Vitals: rows on a phone (name on the left, value on the right), three centered columns from 640px. */
+.vitals { max-width: 64rem; margin: 1.1rem auto 0; border-top: 1px solid var(--line); }
+.vital { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 1rem; align-items: center; padding: .45rem 0; border-bottom: 1px solid var(--line); text-align: left; }
+.vital[hidden] { display: none; }
+.vital .label, .vital .sub { color: var(--muted); font-size: .8rem; grid-column: 1; }
+.vital .label { grid-row: 1; } .vital .sub { grid-row: 2; }
+.vital .value { grid-column: 2; grid-row: 1 / span 2; font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 1.35rem; white-space: nowrap; }
+@media (min-width: 640px) {
+  .clocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vitals { display: flex; justify-content: center; margin-top: 1.4rem; border-top: 0; }
+  .vital { display: block; flex: 1 1 0; min-width: 0; padding: 0 1rem; border-bottom: 0; text-align: center; }
+  .vital + .vital { border-left: 1px solid var(--line); }
+  .vital .value { font-size: clamp(1.6rem, 3.2vw, 2.2rem); line-height: 1.35; }
+}
+/* The pulse light is dim between pulses and flashes when the server reports one; steady when there is no live feed. */
+.pps { display: inline-block; width: .55em; height: .55em; margin-right: .45em; vertical-align: .08em; }
+.pps.live { opacity: .45; }
+@media (prefers-reduced-motion: reduce) { .pps.live { opacity: 1; } }
+/* When the server stops answering, what it last said is dimmed, not left looking live. */
+.stale .tile .value, .stale .vital .value, .stale td.num, .stale .plot, .stale .days, .stale .sky { opacity: .6; }
+.stale .services .dot { background: var(--none); }
+
+/* ---- gnss receiver: tiles, sky view, satellite table ------------------ */
+.sky-wrap { display: flex; flex-direction: column; gap: .6rem; margin-top: .3rem; }
+.sky { position: relative; flex: none; width: 100%; max-width: 340px; aspect-ratio: 1; }
+.sky > svg { display: block; max-width: 100%; height: auto; overflow: visible; }
+.sky-none { max-width: none; aspect-ratio: auto; height: 170px; }  /* nothing to plot: a box like an empty chart's */
+.sky .empty { height: 100%; display: grid; place-items: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 5px; font-size: .9rem; }
+.sky-grid { fill: none; stroke: var(--line); }
+.sky-rim { stroke: var(--zero); }
+.sky-pick { display: none; fill: none; stroke: var(--ink); }
+.sat-mark { fill: currentColor; }
+.sat-heard { fill: var(--bg); stroke: currentColor; stroke-width: 2; }
+.sat-bad { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.sat-key { margin-right: .3rem; vertical-align: -1px; overflow: visible; }
+.sky-keys { display: flex; flex-direction: column; gap: .25rem; }
+.sky-keys:empty { display: none; }
+@container (min-width: 32rem) {  /* room beside the plot */
+  .sky-wrap { flex-direction: row; align-items: center; gap: 1.5rem; }
+  .sky-keys { gap: .9rem; }
+  .sky-keys .legend { flex-direction: column; }
+}
+.sat-list { max-height: 23rem; overflow-y: auto; margin-top: .3rem; scrollbar-width: thin; scrollbar-color: var(--zero) transparent; }  /* as tall as the plot: nine and a half rows, and the cut row says there are more */
+@media (max-width: 520px) { .sat-list { max-height: 22.4rem; } }  /* ten and a half of the smaller rows */
+#sat-table { border-collapse: separate; border-spacing: 0; }  /* collapsed borders would not stay with the sticky header */
+#sat-table th[scope="col"] { position: sticky; top: 0; z-index: 1; background: var(--bg); }
+#sat-table th:nth-child(2), #sat-table td:nth-child(2) { text-align: left; }
+#sat-table .sat-quiet td, #sat-table .sat-quiet th { color: var(--muted); }
+.sat-bar { display: inline-block; width: 3.2rem; height: .4rem; margin-left: .5rem; border-radius: 2px; background: var(--none); overflow: hidden; }
+.sat-bar span { display: block; height: 100%; }
+@container (max-width: 34.99rem) { #sat-table .wide { display: none; } }
+#gnss-pos { margin: .7rem 0 0; }
+#gnss-pos-text { margin-right: .3rem; }
+#gnss-pos button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 5px; padding: .2rem .65rem; cursor: pointer; }
+@media (pointer: coarse) { #gnss-pos button { padding: .45rem .7rem; } }  /* room for a fingertip */
+
+/* ---- ntp cards -------------------------------------------------------- */
+/* A card is a tile with the chart of the same number under it; the tile's label is the chart's heading. */
+#cards-ntp { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; padding-bottom: 1.25rem; }
+@media (min-width: 640px) { #cards-ntp { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1400px) { #cards-ntp { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+#cards-ntp .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; }
+#cards-ntp h3 { line-height: inherit; }
+#cards-ntp .plot { height: 150px; margin-top: .6rem; }
+#cards-ntp .empty { border: 0; }  /* the card is the frame */
+#cards-ntp .tip { white-space: normal; width: max-content; }  /* a card can be narrower than a long line */
+
+/* ---- events ----------------------------------------------------------- */
+#events-summary { margin: 0 0 .25rem; }
+#events-summary span { white-space: nowrap; }
+#events-list { list-style: none; margin: 0; padding: 0; font-size: .9rem; }
+#events-list li { display: flex; align-items: baseline; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+#events-list .ev-day { padding-top: 1rem; color: var(--muted); font-size: .8rem; }
+#events-list .ev-day:first-child { padding-top: .35rem; }
+#events-list time { flex: none; margin-right: .7rem; color: var(--muted); }
+/* The marks of the timeline, small: a tick for a moment, a bar for an incident. */
+.ev-mark { display: inline-block; flex: none; width: 3px; height: .8em; margin: 0 calc(5px + .5rem) 0 6px; border-radius: 1px; }
+.ev-mark.bar { width: 14px; height: 6px; margin: 0 .5rem .1em 0; border-radius: 2px; }
+.ev-more { font: inherit; font-size: .85rem; color: inherit; background: none; border: 1px solid var(--line); border-radius: 5px; padding: .2rem .65rem; margin-top: .75rem; cursor: pointer; }
+@media (pointer: coarse) { .ev-more { padding: .45rem .7rem; } }  /* room for a fingertip */
+#plot-events .tip { white-space: normal; width: max-content; }
+
+/* ---- settings and export ---------------------------------------------- */
+#settings-cols h3 { margin-bottom: .3rem; }
+#settings-cols > .block { max-width: 30rem; }
+#settings-cols > #export { max-width: 46rem; }
+/* A setting: its name, then its choices at the far end; the choices drop below the name when there is no room. */
+.setting { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; padding: .4rem 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+#export-table td:first-child { white-space: normal; width: 100%; }
+@media (pointer: coarse) {  /* room for a fingertip: taller rows, links further apart and easier to hit */
+  #export-table td { padding-top: .55rem; padding-bottom: .55rem; }
+  #export-table td + td { padding-left: .6rem; }
+  #export-table a { position: relative; }
+  #export-table a::after { content: ""; position: absolute; inset: -.65rem -.3rem; }
+}
+/* The TrueTime theme, from the chrony dashboard this page replaced: the front panel of a 1990s GPS time and
+   frequency receiver. A putty chassis, backlit green LCD panels for the readouts, a red seven-segment LED clock,
+   black keys and silkscreen lettering. It comes after the dark values so that it wins over them on a dark system,
+   and it sets every color they set. */
+:root[data-theme="truetime"] {
+  color-scheme: only light;
+  --bg: #e9e4d3; --ink: #1d2212; --head: #17246e; --muted: #575544; --line: #bcb69d; --zero: #8a8574; --dots: #17246e;
+  --link: #a3231a; --focus: #17246e;
+  --ok: #2c7a12; --info-bg: #dbe2a4; --info-edge: #5f683a; --warn: #d98b00; --warn-line: #8a5200; --bad: #a3231a; --none: #c8c2aa;
+  --pop: #c6d573; --pop-edge: #7f8747; --pop-shadow: 0 4px 14px rgba(0, 0, 0, .3);
+  --s1: #17246e; --s2: #a3231a; --s3: #0f6b52; --s4: #7d4a10; --s5: #9c2a68; --s6: #2c5c0e; --s7: #4b3aa8; --s8: #b0491a;
+  --lcd: #b4c74d; --lcd-ink: #1a2408; --lcd-dim: #33401a; --bezel: #8a8574; --key: #1d1d1b; --key-ink: #eae6d8;
+  --silk: "Century Gothic", CenturyGothic, "Avenir Next", Avenir, Futura, "Futura PT", "URW Gothic", "Avant Garde", Questrial, Verdana, sans-serif;
+}
+#ttlogo, #ttcap { display: none; }
+[data-theme="truetime"] #ttlogo { display: block; width: min(15rem, 60vw); height: auto; }
+[data-theme="truetime"] #ttcap { display: block; font-family: var(--silk); font-size: .75rem; letter-spacing: .34em; color: #1e2f8f; white-space: nowrap; }
+[data-theme="truetime"] :is(h1, h2, h3, th, summary, .links, .legend, .services, .clock-label, .label, .range button, .ev-more) { font-family: var(--silk); }
+[data-theme="truetime"] h1 { font-size: 1rem; font-weight: normal; letter-spacing: .14em; }
+[data-theme="truetime"] h2 { font-size: 1.2rem; letter-spacing: .16em; text-transform: uppercase; }
+[data-theme="truetime"] h3 { font-size: 1.1rem; letter-spacing: .04em; }
+/* LCD panels: the tiles, the three readouts under the clocks and the status. Inside one, the page's colors are the
+   LCD's own, so labels, dots and chart axes stay readable on the green. */
+[data-theme="truetime"] :is(.tile, .vital .value, .pill) {
+  --bg: var(--lcd); --ink: var(--lcd-ink); --muted: var(--lcd-dim); --line: #7f8747; --zero: #5f683a; --ok: #1f5c0a; --none: #94a343;
+  background: var(--lcd); color: var(--lcd-ink); border: 2px solid var(--bezel); border-radius: 4px; box-shadow: inset 0 3px 10px rgba(0, 0, 0, .3);
+}
+[data-theme="truetime"] .tile.warn { border-color: var(--warn-line); }
+[data-theme="truetime"] .tile.bad { border-color: var(--bad); }
+[data-theme="truetime"] .vital .value { width: fit-content; margin: .15rem auto; padding: .05em .6em; }
+/* Keys: the range and settings buttons and the fold-out tables' handles. The one pressed is lit like the LCD. */
+[data-theme="truetime"] .range { background: var(--key); border-color: #000; }
+[data-theme="truetime"] .range button { color: var(--key-ink); }
+[data-theme="truetime"] .range button + button { border-left-color: #000; }
+[data-theme="truetime"] .range button[aria-pressed="true"] { background: var(--lcd); color: var(--lcd-ink); box-shadow: none; }
+[data-theme="truetime"] :is(summary, .ev-more) { background: var(--key); color: var(--key-ink); border-color: #000; }
+@media (hover: hover) { [data-theme="truetime"] :is(.range button:not([aria-pressed="true"]), summary, .ev-more):hover { background: #3d3d39; color: #fff; } }
+/* The clocks: red LED digits behind dark glass. The page draws each digit's seven segments itself (see led() in
+   the script), so no font has to be fetched; a segment that is off stays faintly visible, as on the real thing. */
+[data-theme="truetime"] .clock-time { background: #170b07; color: #ff2f00; border: 2px solid var(--bezel); border-radius: 4px; padding: .16em .3em; box-shadow: inset 0 3px 12px rgba(0, 0, 0, .75); letter-spacing: 0; line-height: 1; }
+[data-theme="truetime"] .clock-time small { position: static; margin-left: .5em; font-family: var(--silk); font-size: .3em; color: #d94a17; letter-spacing: .08em; }
+.led { height: .95em; width: auto; margin: 0 .05em; vertical-align: middle; overflow: visible; transform: skewX(-6deg); }
+.led * { fill: #3a1109; }
+.led .on { fill: #ff2f00; }
 </style>
 </head>
 <body>
+<header>
+  <!-- Shown by the TrueTime theme only. "TrueTime" is traced from the XL-AK's front panel; "Pi" is drawn to match. -->
+  <svg id="ttlogo" viewBox="25 115 1140 205" role="img" aria-label="TrueTime Pi logo"><path fill="#17246e" d="M72 126c-6 1-9 5-15 14c-11 21-12 21 25 21c21 0 22 0 24 2c2 3 1 6-3 14c-1 1-3 4-4 5c0 2-2 5-4 7c-1 3-3 6-4 8c-3 4-3 6-7 11c-1 2-4 7-5 10c-2 3-5 8-6 10c-1 2-4 6-5 9c-4 6-10 16-12 19c-2 3-4 6-7 12c-3 6-7 13-10 19c-7 10-5 12 10 12c13 1 16 0 21-8c0-1 3-5 4-7c2-3 4-6 5-8c1-1 3-4 4-6c1-1 3-4 4-6c1-2 3-5 4-7c4-5 6-9 8-14c2-3 4-6 5-8c2-2 4-6 5-9c2-3 4-6 4-7c1-2 2-4 3-5c1-2 2-5 4-6c3-5 4-7 6-11c1-2 4-6 5-8c1-3 4-6 5-9c8-15 10-17 18-18c3-1 13-1 19-1c3 1 7 1 16 1l12 0l1-1c4-1 7-4 11-11c1-2 3-6 4-8c4-8 4-8 4-10l1-1l-1-1c-2-2-1-2-32-2c-21 0-29 0-33 0c-4-1-14-1-33-1c-17 0-27 0-28-1c-2 0-21 0-23 0z M461 130c-5 1-7 3-12 12c-1 3-3 6-4 8c-2 2-3 4-3 5l-1 2l0 2l0 2l0 1c1 0 2 1 3 2c1 0 8 0 20 0c29 0 31 0 32 4l1 2l0 1c0 2-1 4-4 9c-2 2-3 5-4 7c-2 4-3 6-8 13c-2 4-5 9-6 10c-1 2-3 5-4 7c-1 2-3 6-5 9c-1 2-3 5-4 7c-2 3-3 5-5 9c-1 1-3 4-4 6c-1 2-3 5-4 7c-1 2-3 5-4 8c-2 2-4 5-5 7c-1 2-3 6-6 10c-3 5-5 8-6 12l-3 6l0 1c0 5 5 6 19 5c10 0 12-1 18-12c1-2 3-4 4-6c3-3 4-5 8-11c3-7 7-13 11-19c1-2 3-6 4-8c2-3 4-7 6-10c2-4 4-7 5-9c1-2 3-5 4-7c2-3 4-6 4-7c1-1 3-5 5-8c4-5 10-17 14-23c2-3 4-6 9-12c2-3 4-5 9-5l2-1l22 0l22 0l2-1c4-1 7-4 14-17c1-2 3-5 4-7c3-5 3-7 0-9c-1 0-2 0-10 0l-5 0l-6 0l-5-1l-24 0l-24 0l-4 0l-4-1l-10 0c-7 1-11 1-14 0c-6 0-42 0-44 0z M197 176c-1 1-6 1-9 1c-18 1-31 9-40 23c-1 2-3 5-4 6c0 1-2 5-4 7c-1 3-3 6-4 8c-3 5-4 6-6 10c-2 2-3 5-4 7c-1 2-3 4-4 6c-1 1-2 4-3 6c-5 8-7 12-10 18c-5 7-5 8-8 12c-8 14-9 17-6 19l1 0l2 0c1 0 3 0 5 0c2 0 4 0 6 0c13 3 16 1 25-15c1-3 3-6 4-7c3-4 4-6 7-12c2-3 4-7 6-10c3-4 4-6 7-12c1-1 2-4 4-6c1-2 3-5 4-7c1-2 3-5 4-6c0-2 2-5 3-6c3-6 5-9 9-12c4-2 6-3 13-3c12 0 14-1 20-15l3-5l0-2c0-2-1-3-4-4c-4-1-13-1-17-1z M247 177c-5 1-7 4-12 12c-1 2-3 5-5 8c-1 2-4 5-5 8c-1 2-2 5-3 6c0 1-2 4-3 6c-2 3-4 6-5 9c-3 3-4 5-7 12c-1 2-2 3-4 6c-1 2-3 4-3 5c-3 6-8 15-11 19c-3 5-4 6-5 9l-1 2l0 4l0 3l1 2c2 7 6 11 12 13l1 0l7 0c4 0 8 0 9 1c1 0 4 0 6 0l4 0l3-1c4-1 4-1 7 0c7 1 12 2 16 1c13-3 14-3 22-9c9-7 12-9 17-20c1-2 3-4 4-6c2-3 3-4 5-7c2-5 7-13 10-17c5-7 8-12 10-16c3-6 5-10 12-20c1-3 4-7 5-9c2-2 4-6 5-8c3-4 3-6 3-8l0-1l-1-1c0-1-1-1-2-1l-1-1l-11 0l-11 0l-2 1c-5 1-7 3-11 11c-3 4-3 4-6 9c-3 4-5 8-7 13c-2 2-3 5-5 7c-2 4-3 5-6 9c-1 2-3 7-6 11c-2 4-5 9-6 11c-7 11-12 16-18 17l-1 1l-5 0c-7 0-10-1-12-3l-1-2l0-1c0-3 1-5 6-13c2-3 4-7 5-9c2-4 8-14 11-17c1-2 2-5 4-8c1-2 3-4 4-6c4-6 13-23 14-25c1-4 0-6-4-7c-2 0-21 0-23 0z M393 179c-8 1-18 4-22 7c-10 6-16 14-22 24c-1 2-3 4-3 5c-1 1-3 4-4 7c-2 3-5 7-6 10c-1 2-4 5-5 8c-1 2-3 6-5 8c-3 5-6 9-9 16c-2 3-4 6-5 7c-5 8-6 16-2 22c6 10 7 10 39 10c21 0 21 0 25-1c4-2 4-2 9-2c8-1 9-2 17-7c7-6 10-11 17-24c3-6 0-8-16-8c-11 0-12 0-17 3c-9 5-21 7-26 2c-4-4 2-16 10-18c3 0 11-1 15 0c5 0 41 0 43 0c5-1 10-7 21-28c1-2 3-6 5-9c6-10 7-14 5-19c-4-9-10-12-24-13c-13 0-18 0-23 1c-3 1-4 1-8 0c-3-1-7-1-9-1zM410 207c8 4 0 17-11 18c-12 2-17 1-17-5c0-9 8-14 22-14l4 0l2 1z M559 181c-8 1-13 5-21 22c-1 3-3 6-6 10c-5 8-6 10-10 18c-2 5-4 8-6 11c-5 7-8 11-10 15c-1 2-3 5-3 6c-2 2-2 3-4 8c-1 2-3 5-4 7c-2 2-3 5-4 7c-1 1-2 4-4 6c-3 5-3 6-3 8l0 2l0 1c1 1 1 1 2 2l1 0l5 1c16 0 19 0 22-4c4-4 10-12 13-17c2-5 7-12 10-16c1-3 3-6 5-9c1-2 3-6 4-8c5-7 9-14 11-18c1-3 3-6 4-7c1-2 4-5 5-8c2-2 4-6 5-8c14-22 15-27 10-28c-2-1-18-2-22-1z M643 182c-2 0-5 0-8 0c-10 0-14 1-24 8c-4 2-6 4-10 8c-5 6-5 6-12 18c-2 3-4 7-5 9c-1 1-3 4-4 5c-3 5-7 13-8 16c-3 5-6 10-9 15l-4 5l-4 8l-4 8l-3 6c-10 15-8 20 6 17c1 0 5-1 8-1c9-1 11-2 14-5c2-3 11-18 14-23c1-3 3-6 4-7c2-4 4-6 6-9c1-2 2-4 3-6c1-1 3-4 4-5c1-2 2-6 4-8c19-33 19-33 33-33l6 0l1 0c5 2 6 7 2 13c-1 2-4 6-6 10c-2 5-5 9-7 11c-2 3-3 6-5 10c-1 3-2 4-5 8c-2 4-4 8-6 11c-1 2-2 5-3 6c-1 2-3 4-4 6c-1 2-2 4-3 6c-6 9-7 14-4 16c4 1 23 1 26 0c3-2 11-12 18-24c1-2 3-6 4-7c2-2 3-5 4-7c2-3 3-6 5-8c3-5 8-12 10-16c1-1 2-4 3-6c3-4 4-6 6-9c7-14 13-19 22-19c17 0 18 3 9 18c-1 2-3 6-5 9c-2 4-2 5-6 10c-1 1-3 5-5 9c-2 4-5 8-6 10c-3 5-6 9-8 14c-3 5-5 9-9 15c-7 11-5 13 16 13l7 0l1-1c3-1 4-2 9-8c1-3 3-6 4-7c1-2 3-5 4-7c2-2 3-5 4-6c1-2 2-4 3-5c1-2 2-4 3-6c1-1 3-4 4-5c1-2 3-5 5-8c1-2 3-5 4-7c1-2 4-6 5-9c4-6 5-7 7-12c2-1 3-4 4-6c6-8 8-13 9-16c3-11-4-21-16-22c-3 0-104 0-108 0z M825 184c-14 2-25 8-31 17c-2 2-4 5-6 8c-5 7-6 8-9 13c-1 3-4 7-6 10c-2 3-4 7-5 9c-2 3-2 4-5 8c-1 1-2 3-4 6c-1 2-2 5-4 7c-4 6-9 16-12 22l-1 2l0 3l0 2l2 3c3 9 5 11 11 12l1 1l13 0c7 0 16 0 20 1c12 0 18 0 25-2c9-1 20-8 25-14c4-5 5-7 8-11c1-2 2-5 3-6c6-8 3-9-17-10c-10 0-11 0-17 4c-5 3-8 4-15 4c-11 0-14-4-7-14c4-7 10-9 23-7c6 0 15 0 30 0l12 0l2-1c6-2 10-6 17-21c1-2 3-6 5-8c8-13 9-17 8-23c-1-9-6-14-15-15c-3 0-48 0-51 0zM844 210c2 1 4 3 4 6l0 1l-1 2c-4 8-11 12-21 12c-7 0-10-2-10-6c0-9 11-16 24-16l3 0l1 1z"/><path fill="#a3231a" d="M1115 181c-8 1-12 5-21 22c-1 3-3 6-6 10c-5 8-6 10-10 18c-2 5-4 8-6 11c-5 7-8 11-10 15c-1 2-3 5-3 6c-2 2-2 3-4 8c-1 2-3 5-4 7c-1 2-3 5-4 7c-1 1-2 4-3 6c-3 5-4 6-4 8l0 2l0 1c1 1 1 1 2 2l1 0l5 1c16 0 19 0 22-4c4-4 10-12 13-17c3-5 7-12 10-16c1-3 3-6 5-9c1-2 3-6 5-8c4-7 8-14 10-18c2-3 3-6 4-7c2-2 4-5 5-8c2-2 4-6 5-8c14-22 15-27 10-28c-2-1-18-2-22-1z M915 307.8L892 307.8Q885 307.8 889.1 300.8L986.2 136Q992.1 126 1002.1 126L1083.1 126Q1117.1 126 1097 160L1075.2 197Q1055.2 231 1021.2 231L967.2 231L926.1 300.8Q922 307.8 915 307.8zM1004.3 168L991.9 189Q985.5 200 996.5 200L1028 200Q1039 200 1045.4 189L1057.8 168Q1064.3 157 1053.3 157L1021.8 157Q1010.8 157 1004.3 168z"/></svg>
+  <span id="ttcap">GPS TIME &amp; FREQUENCY</span>
+  <h1>__TITLE__</h1>
+  <div id="status" class="pill" role="status"><span class="dot"></span><span id="status-text">Connecting…</span></div>
+  <div class="services" id="services" role="group" aria-label="Signal chain"></div>
+</header>
 <main>
-  <header>
-    <h1>__TITLE__</h1>
-    <div id="status" class="pill"><span class="dot"></span><span id="status-text">Connecting…</span></div>
-  </header>
-
-  <section class="clock">
-    <div id="utc">--:--:-- <small>UTC</small></div>
-    <div id="clock-sub" class="muted small">&nbsp;</div>
+  <section class="hero" aria-label="Current time and accuracy">
+    <div class="clocks">
+      <div class="clock">
+        <div class="clock-label">UTC</div>
+        <div class="clock-time" id="utc">--:--:--</div>
+        <div class="clock-date" id="utc-date">&nbsp;</div>
+      </div>
+      <div class="clock">
+        <div class="clock-label" id="local-label">Local</div>
+        <div class="clock-time" id="local">--:--:--</div>
+        <div class="clock-date" id="local-date">&nbsp;</div>
+      </div>
+    </div>
+    <div class="vitals">
+      <div class="vital">
+        <div class="label"><span tabindex="0" data-tip="chrony's error bound for its latest reading of the clock it follows. It says how tightly the Pi's clock is tied to that reference; the GNSS receiver's own error and the antenna and cable delays come on top.">Estimated error</span></div>
+        <div class="value" id="est-err">—</div>
+        <div class="sub" id="est-err-sub">&nbsp;</div>
+      </div>
+      <div class="vital" id="pps-vital">
+        <div class="label"><span tabindex="0" data-tip="The light blinks each time the server logs a pulse from the GNSS receiver, once a second (PPS), and the number is how far the network card's clock was from that pulse. When the live feed is busy or off, the light holds steady and follows the 30-second status instead.">PPS signal</span></div>
+        <div class="value"><span class="dot pps" id="pps" aria-hidden="true"></span><span id="pps-text">—</span></div>
+        <div class="sub" id="pps-sub">&nbsp;</div>
+      </div>
+      <div class="vital">
+        <div class="label"><span tabindex="0" data-tip="The clock of the device you are reading this on, compared with this server's, measured through the page's own requests. The ± is half the network round trip, so it is a rough check of your device, not a measurement of the server.">Your device's clock</span></div>
+        <div class="value" id="dev">—</div>
+        <div class="sub" id="dev-sub">&nbsp;</div>
+      </div>
+    </div>
   </section>
 
-  <section class="tiles" id="tiles"></section>
+  <div class="jump">
+    <nav class="links" aria-label="Sections">
+      <a href="#offset-history">Offsets</a><a href="#stability">Stability</a><a href="#satellites">Satellites</a><a href="#gnss-receiver" data-detail hidden>Receiver</a><a href="#system-clock" data-detail hidden>Chrony</a><a href="#ntp-service" data-detail hidden>NTP</a><a href="#events" data-detail hidden>Events</a><a href="#settings">Settings</a>
+    </nav>
+    <div class="pick">
+      <a class="muted small" id="zone-note" href="#display"></a>
+      <div class="range" role="group" aria-label="History range for all charts">
+        <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
+      </div>
+      <span class="muted small" id="history-note" role="status"></span>
+    </div>
+  </div>
+
+  <section class="tiles" id="tiles" aria-label="Summary"></section>
 
   __INFO__
 
-  <div class="bar">
-    <h2 id="offset-history">Offset history</h2>
-    <div class="range" role="group" aria-label="History range">
-      <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
-    </div>
-  </div>
+  <h2 id="offset-history">Offset history</h2>
+  <div class="cols level">
   <div class="chart">
-    <div class="head"><h3 id="clock-offset">Clock offset vs GNSS</h3><div class="legend" id="legend-servo"></div></div>
-    <div class="muted small">PHC vs GPS PPS (ts2phc) and system clock vs PHC (phc2sys, or chrony's PHC refclock); line is the mean, band is min–max. These are in-loop servo residuals, not absolute accuracy vs UTC.</div>
-    <div class="plot" id="plot-servo"></div>
+    <div class="head"><h3 id="clock-offset">Clock offsets</h3><div class="legend" id="legend-servo"></div></div>
+    <div class="muted small">PHC vs the GNSS receiver's PPS (ts2phc) and system clock vs PHC (<span id="sys-how">phc2sys, or chrony's PHC refclock</span>); line is the mean, band is min–max. This is what each servo sees inside its own loop, not accuracy against UTC.</div>
+    <div class="plot" id="plot-servo" role="img" tabindex="0"></div>
   </div>
   <div class="chart">
     <div class="head"><h3 id="ntp-servers">Compared to other NTP servers</h3><div class="legend" id="legend-peers"></div></div>
     <div class="muted small">This clock relative to each server as measured by chrony; positive = this clock ahead. Includes network path asymmetry; falsetickers are not charted.</div>
-    <div class="plot" id="plot-peers"></div>
-    <details>
-      <summary>NTP sources</summary>
-      <div class="scroll"><table id="peers"></table></div>
-      <p class="muted small">Offsets from <code>chronyc sources</code>, σ from <code>chronyc sourcestats</code>. State: * selected, + combined, - not combined, ? unusable or compare-only (noselect), x falseticker, ~ too variable.</p>
-    </details>
+    <div class="plot" id="plot-peers" role="img" tabindex="0"></div>
+  </div>
+  <details id="sources" class="span">
+    <summary><span id="sources-n">All time sources</span> · <code>chronyc sources</code></summary>
+    <div class="scroll"><table id="peers" aria-label="Time sources"></table></div>
+    <p class="muted small">Offsets from <code>chronyc sources</code>, σ from <code>chronyc sourcestats</code>. State: * selected, + combined, - not combined, ? not selectable (unreachable, still starting, or compare-only), x falseticker, ~ too variable.<span class="narrow-only"> More columns appear on a wider screen.</span></p>
+  </details>
   </div>
 
-  <div class="bar">
-    <h2 id="stability">Stability</h2>
-    <div class="range" role="group" aria-label="History range">
-      <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
-    </div>
-  </div>
-  <div class="scroll"><table id="stats"></table></div>
-  <div class="days" id="days"></div>
+  <div class="pair">
+  <section aria-labelledby="stability">
+  <h2 id="stability">Stability</h2>
+  <div class="cols">
+  <div class="block">
+  <div class="scroll"><table id="stats" aria-label="Lock and offset statistics by window"></table></div>
+  <p class="muted small" id="stats-note" hidden></p>
+  <div class="days" id="days" role="img" tabindex="0"></div>
+  <div class="days-axis" id="days-axis" aria-hidden="true"></div>
   <div class="days-legend muted small">
-    <span>Time locked to GNSS, last 30 days (UTC)</span>
+    <span>Time locked to GNSS, last 30 days (UTC). Faded: part of the day recorded.</span>
     <span><span class="dot ok"></span>≥ 99.9%<span class="dot warn"></span>≥ 99%<span class="dot bad"></span>&lt; 99%<span class="dot"></span>no data</span>
   </div>
-  <div class="chart">
-    <div class="head"><h3 id="allan-deviation"><span tabindex="0" data-tip="How much each oscillator's rate wanders when averaged over time τ. Lower is steadier: 1×10⁻⁹ means its rate varies by about 1 ns per second.">Frequency stability (Allan deviation)</span></h3><div class="legend" id="legend-adev"></div></div>
-    <div class="muted small">Overlapping ADEV over all stored history, from each servo's per-minute frequency corrections against GPS. Only the part well above the dashed GPS PPS noise floor describes the oscillator itself.</div>
-    <div class="plot" id="plot-adev"></div>
   </div>
+  <div class="stack">
+  <div class="chart">
+    <div class="head"><h3 id="allan-deviation"><span tabindex="0" data-tip="How much each oscillator's rate wanders when averaged over time τ. Lower is steadier: one part in a billion means its rate varies by about 1 ns per second.">Frequency stability (Allan deviation)</span></h3><div class="legend" id="legend-adev"></div></div>
+    <div class="muted small">Overlapping ADEV over all stored history, from each servo's per-minute frequency corrections (PHC against the PPS, system clock against the PHC). Only the part well above the dashed PPS noise floor describes the oscillator itself.</div>
+    <div class="plot" id="plot-adev" role="img" tabindex="0"></div>
+  </div>
+  <div class="chart">
+    <div class="head"><h3 id="phc-frequency"><span tabindex="0" data-tip="The correction ts2phc's servo applies to the network card's crystal to hold it on the PPS, in parts per billion. Its level is the crystal's own error; how it moves follows temperature. The Allan deviation above is worked out from it.">PHC frequency correction</span></h3></div>
+    <div class="plot" id="plot-freq" role="img" tabindex="0"></div>
+  </div>
+  </div>
+  </div>
+  </section>
 
-  <div class="bar">
-    <h2 id="satellites">Satellites</h2>
-    <div class="range" role="group" aria-label="History range">
-      <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
-    </div>
-  </div>
-  <div class="scroll"><table id="constellations"></table></div>
+  <section aria-labelledby="satellites">
+  <h2 id="satellites">Satellites</h2>
+  <div class="cols">
+  <div class="block">
+  <div class="scroll"><table id="constellations" aria-label="Satellites by constellation"></table></div>
   <p class="muted small" id="gnss-sub"></p>
-  <div class="chart">
+  </div>
+  <div class="chart boxed">
     <div class="head"><h3 id="constellation-offsets">Constellation time offsets</h3><div class="legend" id="legend-galmon"></div></div>
     <div class="muted small">Each GNSS system's time (median across observed satellites) vs its own UTC(<i>k</i>), as decoded by the Galmon GNSS monitoring network.</div>
-    <div class="plot" id="plot-galmon"></div>
-    <details>
-      <summary>GNSS sources</summary>
-      <div class="scroll"><table id="galmon"></table></div>
+    <div class="plot" id="plot-galmon" role="img" tabindex="0"></div>
+    <details id="galmon-table">
+      <summary>Offset values and Circular T</summary>
+      <div class="scroll"><table id="galmon" aria-label="Constellation time offsets and Circular T"></table></div>
     </details>
     <p class="muted small"><span id="galmon-sub"></span><br>Sources: <a href="https://galmon.eu">Galmon.eu GNSS monitoring project</a>, <a href="https://www.bipm.org/en/time-ftp/circular-t">BIPM Circular T</a></p>
   </div>
-
-  <div id="detail" hidden>
-    <div class="bar">
-      <h2 id="system-clock">System clock (chrony)</h2>
-      <div class="range" role="group" aria-label="History range">
-        <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
-      </div>
-    </div>
-    <section class="tiles" id="tiles-chrony"></section>
-    <div id="charts-chrony"></div>
-
-    <div class="bar">
-      <h2 id="ntp-service">NTP service</h2>
-      <div class="range" role="group" aria-label="History range">
-        <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
-      </div>
-    </div>
-    <section class="tiles" id="tiles-ntp"></section>
-    <div id="charts-ntp"></div>
-
-    <div class="bar">
-      <h2 id="events">Events</h2>
-      <div class="range" role="group" aria-label="History range">
-        <button data-r="10m">10m</button><button data-r="30m">30m</button><button data-r="1h">1h</button><button data-r="6h">6h</button><button data-r="24h" aria-pressed="true">24h</button><button data-r="7d">7d</button><button data-r="30d">30d</button>
-      </div>
-    </div>
-    <div class="scroll tall"><table id="events-table" class="left"></table></div>
-    <p class="muted small">Dashed lines on the charts mark these. Events are only recorded while this page's service is running.</p>
+  </div>
+  </section>
   </div>
 
-  <footer>
-    <div class="services" id="services"></div>
-    <div class="muted">Updates every 30 seconds · <a href="/api/status">JSON</a> · <a href="https://github.com/geerlingguy/time-pi">time-pi</a></div>
-  </footer>
+  <div id="gnss-detail" hidden>
+    <h2 id="gnss-receiver">GNSS receiver</h2>
+    <section class="tiles" id="tiles-gnss" aria-label="GNSS receiver"></section>
+    <div class="cols">
+    <div class="chart boxed">
+      <div class="head"><h3 id="sky-view">Sky view</h3></div>
+      <div class="muted small">The sky above the antenna: the center is straight up, the outer ring is the horizon, north is at the top.</div>
+      <div class="sky-wrap">
+        <div class="sky" id="sky-plot"></div>
+        <div class="sky-keys" id="sky-keys"></div>
+      </div>
+    </div>
+    <div class="chart boxed">
+      <div class="head"><h3 id="satellites-in-view">Satellites in view</h3></div>
+      <div class="scroll sat-list"><table id="sat-table" aria-label="Satellites in view"></table></div>
+      <p class="small" id="gnss-pos"><span class="muted">Position</span> <span id="gnss-pos-text"></span> <button type="button" id="gnss-pos-toggle" hidden>Show position</button></p>
+    </div>
+    </div>
+  </div>
+
+  <div id="detail" hidden>
+    <h2 id="system-clock">System clock (chrony)</h2>
+    <section class="tiles" id="tiles-chrony" aria-label="System clock"></section>
+    <p class="muted small" id="chrony-note"><span id="chrony-loop"></span>Every source chrony watches is under <a href="#sources">All time sources</a>.</p>
+    <div id="charts-chrony" class="cols many"></div>
+
+    <h2 id="ntp-service">NTP service</h2>
+    <div id="cards-ntp"></div>
+
+    <h2 id="events">Events</h2>
+    <div class="cols" id="events-cols">
+    <div class="block">
+      <p id="events-summary">&nbsp;</p>
+      <ol id="events-list"></ol>
+      <button type="button" class="ev-more" id="events-more" aria-controls="events-list" aria-expanded="false" hidden></button>
+      <p class="muted small" id="events-capped" hidden>Only the latest 200 events are loaded; older ones in this range are not listed.</p>
+    </div>
+    <div class="chart">
+      <div class="head"><h3 id="event-timeline"><span tabindex="0" data-tip="When things happened, on the same time axis as the charts. A bar is a problem and how long it lasted; a tick is a moment.">Timeline</span></h3><div class="legend" id="legend-events"></div></div>
+      <div class="muted small">Dashed lines on the other charts mark these events. Nothing is recorded while this page's service is stopped; a reboot is logged when it next starts.</div>
+      <div class="plot" id="plot-events"></div>
+    </div>
+    </div>
+  </div>
+
+  <h2 id="settings">Settings</h2>
+  <div class="cols" id="settings-cols">
+  <div class="block">
+    <h3 id="display">Display</h3>
+    <div id="opts"></div>
+    <p class="muted small" id="opts-note">Settings are kept in this browser only.</p>
+  </div>
+  <div class="block" id="export" hidden>
+    <h3 id="export-data">Export data</h3>
+    <div class="scroll"><table id="export-table" aria-label="Data export"></table></div>
+    <p class="muted small">CSV files with times in UTC. The first link covers the history range chosen in the bar at the top. The server sends one file at a time, and “Everything” can be tens of megabytes.</p>
+  </div>
+  </div>
 </main>
+<footer>
+  <div class="muted"><span id="updated">Connecting…</span> · <a href="/api/status">JSON</a> · <a href="https://github.com/geerlingguy/time-pi">time-pi</a></div>
+</footer>
 
 <div id="hint" role="tooltip"></div>
+<div id="say" class="sr" aria-live="polite"></div>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -248,38 +581,41 @@ const GNSS_ORDER = [0, 2, 6, 3, 5, 1, 7, 4];  // GPS, Galileo, GLONASS, BeiDou, 
 const GNSS_COLOR = {0: "--s1", 2: "--s2", 3: "--s3", 6: "--s4", 5: "--s5", 1: "--s6", 7: "--s7", 4: "--s8"};
 const GALMON = [["GPS", 0, "gps_utc", null, "gps"], ["Galileo", 2, "gst_utc", "gst_gps", "gal"], ["GLONASS", 6, "glo_utc", "glo_gps", "glo"], ["BeiDou", 3, "bds_utc", null, "bds"]];
 const SERVO = {phc: ["PHC vs PPS", "--s1", "PHC"], sys: ["System vs PHC", "--s2", "System"]};
+const CNO_LOW = 20;  // dB-Hz: a mean signal under this turns the Signal tile amber
+// The stages from the antenna to the NTP port, by the name the server gives each data source: [plain name, order].
+const CHAIN = {gpsd: ["GNSS receiver", 0], ts2phc: ["PHC (NIC clock)", 1], phc2sys: ["System clock", 2], "chrony PHC": ["System clock", 2], chrony: ["NTP server", 3]};
 const HELP = {
-  phc: "How far the network card's clock (PHC) is from the GPS once-a-second pulse (PPS), as its own servo sees it. Closer to 0 is better, but it leaves out antenna, cable and receiver delays, so true error vs UTC is larger.",
-  sys: "How far the Pi's own clock, the one NTP hands out, is from the network card's clock. Closer to 0 is better.",
-  freq: "How much the network card's crystal is sped up or slowed down to match GPS, in parts per billion.",
+  phc: "How far the network card's clock (PHC) is from the GNSS receiver's once-a-second pulse (PPS), as its own servo sees it. Positive means the PHC is ahead of the pulse. Closer to 0 is better, but it leaves out antenna, cable and receiver delays, so true error vs UTC is larger.",
+  sys: "How far the Pi's own clock, the one NTP hands out, is from the network card's clock. Positive means the Pi's clock is ahead. Closer to 0 is better.",
+  freq: "The correction ts2phc's servo is asking for, in parts per billion, as logged: + means the network card's clock is fast or ahead and is being slowed, − means sped up. It moves with every pulse; its average is the crystal's own error.",
   sd: "σ (sigma) is how much the offset wiggles around its average. Lower means steadier.",
   mean: "the average offset. Should sit near 0; a steady non-zero value is a small bias.",
   max: "the biggest offset seen in either direction.",
-  lockedFor: "How long the clock has stayed locked to the GPS pulse without a break.",
-  avail30: "Share of recorded time in the last 30 days the clock was locked to GPS. Time this page wasn't running isn't counted; the NTP Pool's monitoring score is the independent check.",
-  locked: "Share of each time window the clock was locked to GPS.",
+  lockedFor: "How long the whole chain has stayed locked without a break: a GNSS fix, the PHC on the PPS, the system clock on the PHC, and chrony answering.",
+  avail30: "Share of recorded time in the last 30 days the chain was locked. Time this page wasn't running isn't counted.",
+  locked: "Share of each time window the whole chain was locked: a GNSS fix, the PHC on the PPS, the system clock on the PHC, and chrony answering.",
   sats: "Satellites used for the fix, out of all the satellites the receiver can hear.",
   fix: "3D fix means the receiver knows exactly where it is, so it can work out the time precisely.",
-  cno: "Average signal strength of the satellites in use. Over 40 dB-Hz is strong; under 30 is weak.",
+  cno: `Average signal strength of the satellites in use. Over 40 dB-Hz is strong and under 30 is weak; under ${CNO_LOW} this tile turns amber.`,
   tdop: "Time dilution of precision: how well the satellites' spread across the sky helps pin down time. Lower is better; under 1 is great.",
   pdop: "Position dilution of precision: the same idea for position. Lower is better; under 2 is great.",
   timemode: "The receiver is in TIME mode: its antenna position was surveyed once and fixed, so it only solves for time and doesn't report a position dilution (PDOP).",
-  stratum: "How many steps this clock is from a reference clock. 1 means it's tied directly to one (GPS).",
-  ref: "ref is the source chrony follows (LOCL = the Pi's own clock, kept on GPS time by phc2sys). leap says whether a leap second is coming.",
-  vsNtp: "The middle value of this clock's offset from the other NTP servers chrony checks (skipping unreachable ones and falsetickers). Network delays make a few ms normal.",
+  stratum: "How many steps this clock is from a reference clock. 1 means it's tied directly to one (the GNSS receiver).",
+  ref: r => (r === "PHC" ? "PHC: chrony reads the network card's clock directly and steers the Pi's clock to it." : r === "LOCL" ? "LOCL: chrony serves the Pi's own clock, which phc2sys keeps in step with the network card's clock." : r + ": the source chrony is following.") + " leap says whether a leap second is scheduled.",
+  vsNtp: "The check from outside the Pi's own loop: how many of the internet NTP servers chrony compares against have this clock within their own ± (unreachable servers and falsetickers left out). Under it, the middle one of their offsets; network delays make a few ms normal. A server that stops answering keeps its last offset until chrony's record of its last eight polls empties, so the count can lag by a few hours.",
   gpsd: "Satellite receiver data via gpsd, updated in the last 10 seconds.",
   chrony: "The NTP server (chrony) is answering.",
-  ts2phc: "The network card clock is getting GPS pulse corrections, updated in the last 10 seconds.",
+  ts2phc: "The network card clock is getting PPS corrections, updated in the last 10 seconds.",
   phc2sys: "The Pi's clock is getting corrections from the network card clock, updated in the last 10 seconds.",
   "chrony PHC": "chrony is steering the Pi's clock from the network card clock, updated in the last 25 seconds.",
   temp: "Pi CPU temperature, a rough stand-in for the network card crystal's temperature, which shifts its frequency.",
   used: "Satellites the receiver is using to work out time and position.",
   tracked: "Satellites the receiver can hear right now.",
-  cnoCol: "Average signal strength for that constellation. Higher is better.",
+  cnoCol: "Average signal strength of the satellites tracked in that constellation, used or not. Higher is better.",
   st: "Stratum: how many steps that server is from a reference clock.",
   reach: "Whether the last 8 queries got answers, shown in octal. 377 means all 8 did.",
   poll: "How long chrony waits between asking that server for the time.",
-  peerOff: "How far this clock is from that server. Positive means this clock is ahead.",
+  peerOff: "How far this clock was from that source when chrony last read it. Positive means this clock was ahead.",
   err: "chrony's uncertainty for that offset, mostly from network delay.",
   peerSd: "How noisy that server's measurements are. Lower is steadier.",
   sysUtc: "How far that system's time is from its own UTC realization, UTC(k), as the system broadcasts. Each uses a different lab's UTC, so they disagree by a few ns.",
@@ -294,18 +630,19 @@ const HELP = {
   skew: "How unsure chrony is about that frequency. Lower means it has settled.",
   reference: "The source chrony is steering the Pi's clock from right now.",
   combined: "reach shows whether the last 8 readings arrived, in octal (377 = all 8). combined is how many other sources chrony is averaging in with the reference.",
-  estErr: "chrony's own error bound for the source it follows.",
+  estErr: "The ± chrony attaches to its last reading of the source it follows (half the delay plus dispersion). It is not this server's whole error: what chrony tells clients to allow for is root dispersion plus half the root delay.",
   rdisp: "The worst-case error this server tells its NTP clients to allow for, built up since the last reading of the reference clock.",
   rdelay: "The round-trip delay to the reference clock. Close to 0 here because the reference is on this machine.",
-  nmea: "The GPS receiver's serial time message compared with the Pi's clock. It arrives a steady few tens of ms late and is only watched, never used to set the clock.",
-  req: "NTP requests this server answered per second, averaged over 5 minutes.",
+  nmea: "The GNSS receiver's serial time message compared with the Pi's clock. Positive means the Pi's clock is ahead of the message, so the message is late. It arrives a steady few tens of ms late and is only watched, never used to set the clock.",
+  req: "NTP requests this server received, averaged over 5 minutes.",
   drop: "Requests chrony refused, usually from rate limiting. Should be 0.",
   helper: "These numbers need chrony's admin access, which this page doesn't have. A small helper service reads them and passes on only the counts.",
   active: "Different client addresses that asked for the time in the last hour.",
   seen: "Every client address chrony has logged since it last started.",
   netIn: "Bytes per second arriving on the Pi's network interfaces, all traffic included.",
   netOut: "Bytes per second leaving the Pi's network interfaces, all traffic included.",
-  meas: "The offset exactly as measured at that source's last reading. Offset, next to it, is the same reading adjusted for every correction made to the clock since.",
+  adj: "chrony's copy of that reading, shifted for every correction made to the clock since. On a GNSS-disciplined clock it wanders with the crystal's temperature and is not a measurement.",
+  reachMiss: "One of that source's last 8 readings is missing.",
   lastrx: "How long ago chrony last got an answer from that source. A source with an old reading keeps showing its last offset.",
 };
 // Detail sections (DASH_DETAIL). kind: "signed" centers on 0, "pos" starts at 0, "auto" fits the data.
@@ -331,60 +668,95 @@ const CHARTS = {
      help: "The error budget this server passes on to its NTP clients: delay to the reference clock, and the worst-case error built up since.",
      series: [["rdisp", "Dispersion", "--s1"], ["rdelay", "Delay", "--s2"]]},
     {id: "estimated-error", title: "Estimated error", kind: "pos", unit: "s",
-     help: "chrony's error bound for the source it follows. Gaps mean no source was selected.",
+     help: "The ± chrony attaches to its last reading of the source it follows. Gaps mean no source was selected.",
      series: [["err", "Selected source", "--s1"]]},
     {id: "source-selected", title: "Source selected", kind: "pos", unit: "%", top: 100, scale: 100,
      help: "Share of the time chrony had a source selected. Anything under 100% is time spent coasting on the Pi's own crystal.",
      series: [["sel", "Selected", "--s3"]]},
-    {id: "sources-combined", title: "Sources combined", kind: "pos", unit: "",
+    {id: "sources-combined", title: "Sources combined", kind: "pos", unit: "", integer: true,
      help: "How many other sources chrony was averaging in with the one it follows. 0 means it follows the reference alone, which is normal when the others are compare-only.",
      series: [["combined", "Combined", "--s7"]]},
     {id: "nmea-offset", title: "NMEA offset", kind: "auto", unit: "s", signed: true,
-     help: "The GPS receiver's serial time message against the Pi's clock; band is ± its standard deviation. It is late by a steady few tens of ms and never used to set the clock, but a drift here points at the receiver.",
+     help: "The GNSS receiver's serial time message against the Pi's clock; band is ± its standard deviation. Positive means the Pi's clock is ahead of the message, so the message is late. It is late by a steady few tens of ms and never used to set the clock, but a drift here points at the receiver.",
      series: [["nmea", "NMEA", "--s4", null, null, "nmea_sd"]]},
   ],
+  // NTP service: each is a card, a tile (title and help are its label and hint) with its chart under it.
   ntp: [
-    {id: "ntp-requests", title: "NTP requests", kind: "pos", unit: "/s",
-     help: "NTP requests answered and dropped, from chrony's counters. Drops should stay at 0; anything else is rate limiting or overload.",
-     series: [["req", "Answered", "--s1"], ["drop_rate", "Dropped", "--s8"]]},
-    {id: "ntp-clients", title: "NTP clients", kind: "pos", unit: "",
-     help: "Distinct client addresses in chrony's log. Seen is everyone since chrony last started; active is those heard from in the last hour.",
+    {id: "ntp-requests", title: "Requests", kind: "pos", unit: "/s",
+     help: HELP.req + " The chart adds the ones chrony dropped, which are counted among those received: anything but 0 is rate limiting or overload.",
+     series: [["req", "Received", "--s1"], ["drop_rate", "Dropped", "--s8"]]},
+    {id: "ntp-clients", title: "Active clients", kind: "pos", unit: "", integer: true,
+     help: HELP.active + " The chart adds every address seen since chrony last started.",
      series: [["clients", "Seen", "--s1"], ["active", "Active", "--s3"]]},
-    {id: "network", title: "Network throughput", kind: "pos", unit: "B/s",
-     help: "Bytes in and out of the Pi's network interfaces. A burst of NTP clients shows up here too: each exchange is about 90 bytes each way.",
-     series: [["rx", "In", "--s1"], ["tx", "Out", "--s2"]]},
+    {id: "network-in", title: "Network in", kind: "pos", unit: "B/s",
+     help: HELP.netIn + " A burst of NTP clients shows up here: each request is about 90 bytes.",
+     series: [["rx", "In", "--s1"]]},
+    {id: "network-out", title: "Network out", kind: "pos", unit: "B/s",
+     help: HELP.netOut + " A burst of NTP clients shows up here too: each answer is about 90 bytes.",
+     series: [["tx", "Out", "--s2"]]},
   ],
 };
+// Event kinds: [plain words, color, timeline lane, what the summary counts]. Status changes become incidents instead.
 const EVENTS = {
-  reboot: ["Reboot", "--bad"], "chrony restart": ["chrony restarted", "--warn"], "clock step": ["Clock stepped", "--warn"],
-  source: ["Source changed", "--s1"], status: ["Status changed", "--s7"],
+  "chrony restart": ["chrony restarted", "--warn-line", 3, "chrony restart"], reboot: ["Rebooted", "--bad", 3, "reboot"],
+  "clock step": ["Clock stepped", "--warn-line", 2, "clock step"], source: ["Source changed", "--s7", 1, "source change"],
 };
+const LANES = ["Incidents", "Sources", "Clock steps", "Restarts"];
+// Headline statuses that mean all is well, as the words of a recovery; any other status is a problem.
+const GOOD = {"Locked to GNSS": "Recovered: locked to GNSS", "PPS regained": "Recovered: PPS regained"};
+const INCIDENT = {"Locked to PPS, no GNSS fix": "No GNSS fix"};  // other problems go by their status text
+const SEVERITY = ["--ok", "--muted", "--s7", "--warn-line", "--bad"];  // event colors, from good news to the worst
 const peerSlot = {};  // name -> fixed color slot for this page session
 let range = "24h", status = null, history = null, clockOffset = 0, bestRtt = Infinity;
-const STATUS_MS = 30000, HISTORY_MS = 300000;
+const STATUS_MS = 30000, HISTORY_MS = 300000, STALE_MS = 75000;  // stale: two status polls missed, and some slack
+const short = r => r === "10m" || r === "30m";  // ranges whose charts are reloaded with every status poll
 let lastStatus = 0, lastHistory = 0;
+// Viewer settings, kept in this browser; the Settings section changes them.
+const prefs = {theme: "system", clock: "auto", zone: "local"};
+const HM = {hour: "2-digit", minute: "2-digit"}, HMS = {...HM, second: "2-digit"}, MD = {month: "short", day: "numeric"};
+const ZONE = new Intl.DateTimeFormat(undefined, {timeZoneName: "short"});
+// A time for chart axes, tooltips and tables: 24-hour, in the viewer's zone or in UTC as set.
+function when(sec, fmt) { return new Date(sec * 1000).toLocaleString(undefined, {hourCycle: "h23", ...fmt, ...(prefs.zone === "utc" ? {timeZone: "UTC"} : {})}); }
+// The name of the zone those times are in, as it is at that time: "UTC", or the viewer's own, e.g. "CST" in winter and "CDT" in summer.
+function zoneName(sec) {
+  if (prefs.zone === "utc") return "UTC";
+  try { return ZONE.formatToParts(new Date(sec * 1000)).find(p => p.type === "timeZoneName").value; } catch (e) { return "local time"; }
+}
+// Seconds that zone is ahead of UTC at that time.
+const zoneOff = sec => prefs.zone === "utc" ? 0 : -new Date(sec * 1000).getTimezoneOffset() * 60;
 
 // --- formatting ---
 function unitFor(a) { return a >= 1 ? [1, "s"] : a >= 1e-3 ? [1e3, "ms"] : a >= 1e-6 ? [1e6, "µs"] : [1e9, "ns"]; }
 function num(n, maxAbs, maxDp = 2) { const a = Math.abs(maxAbs ?? n); return n.toFixed(Math.min(maxDp, a >= 100 ? 0 : a >= 10 ? 1 : 2)); }
-function si(sec, signed) {
+// A time in s, scaled to ns…s. whole: the source counts in whole nanoseconds (a servo's offsets, chrony's
+// readings), so under a microsecond no decimal is made up; means and σ keep one.
+function si(sec, signed, whole) {
   if (sec == null || !isFinite(sec)) return "—";
-  const [m, u] = unitFor(Math.abs(sec));
-  const s = num(sec * m, null, u === "ns" ? 1 : 2);  // sub-0.1 ns is below timestamp resolution
+  let [m, u] = unitFor(Math.abs(sec)), s = num(sec * m, null, u === "ns" ? (whole ? 0 : 1) : 2);  // sub-0.1 ns is below timestamp resolution
+  if (Math.abs(+s) >= 1000 && u !== "s") { [m, u] = unitFor(Math.abs(sec) * 1.01); s = num(sec * m, null, 2); }  // 999.96 ns is 1.00 µs, not 1000 ns
   if (!+s) return "0 " + u;  // no "−0.0"
   return (signed && sec > 0 ? "+" : "") + s.replace("-", "−") + " " + u;
 }
-function liveOff(sec) {  // servo offsets are whole ns
-  return Math.abs(sec) < 1e-6 ? (sec >= 5e-10 ? "+" : "") + Math.round(sec * 1e9).toString().replace("-", "−") + " ns" : si(sec, true);
-}
+const liveOff = sec => si(sec, true, true);  // servo offsets are whole ns
 const BYTES = a => a >= 1e6 ? [1e-6, "MB/s"] : a >= 1e3 ? [1e-3, "kB/s"] : [1, "B/s"];
-function fmtNum(v, unit) { return (unit === "ppm" ? (+v.toFixed(3) ? v.toFixed(3) : "0.000") : String(+v.toPrecision(3))).replace("-", "−"); }  // chrony gives ppm to 3 places
-// A value with its unit: "s" scales to ns…s and "B/s" to kB/s and MB/s; any other unit is shown as given.
+// How a unit is scaled for a value of size a, as [multiplier, unit shown]: seconds go down to ns and bytes up to
+// MB, a small ppm is given in ppb and a rate under one a second per minute. Any other unit is shown as it is.
+function scaleOf(unit, a) {
+  return unit === "s" ? unitFor(a) : unit === "B/s" ? BYTES(a) : unit === "ppm" && a < 0.1 ? [1e3, "ppb"] : unit === "/s" && a < 1 ? [60, "/min"] : [1, unit];
+}
+// ppm: chrony's 3 places; whole numbers from 1000 up; otherwise 3 significant digits.
+function fmtNum(v, unit) {
+  const a = Math.abs(v), s = unit === "ppm" ? v.toFixed(3) : a >= 1000 ? String(Math.round(v)) : String(+v.toPrecision(3));
+  return (+s ? s : "0").replace("-", "−");
+}
+// A value with its unit, scaled as scaleOf() says.
 function fmtVal(v, unit, signed) {
   if (v == null || !isFinite(v)) return "—";
   if (unit === "s") return si(v, signed);
-  const [m, u] = unit === "B/s" ? BYTES(Math.abs(v)) : [1, unit];
-  return (signed && v > 0 ? "+" : "") + fmtNum(v * m, u) + (u === "%" ? u : u && " " + u);
+  let [m, u] = scaleOf(unit, Math.abs(v));
+  if (unit === "B/s" && Math.abs(+(v * m).toPrecision(3)) >= 1000) [m, u] = BYTES(Math.abs(v) * 1.001);  // 999.6 kB/s is 1 MB/s
+  const n = fmtNum(v * m, u);
+  return (signed && v > 0 && n !== "0" ? "+" : "") + n + (u === "%" ? u : u && " " + u);
 }
 const goodPeers = peers => peers.filter(p => p.mode === "^" && p.offset != null && p.reach !== "0" && p.state !== "x");
 function median(peers) {
@@ -404,71 +776,244 @@ function el(tag, attrs = {}, ...kids) {
   for (const k of kids) e.append(k instanceof Node ? k : document.createTextNode(k ?? ""));
   return e;
 }
-function row(cells, head) { return el("tr", {}, ...cells.map(c => c instanceof Node && c.tagName === (head ? "TH" : "TD") ? c : el(head ? "th" : "td", {}, c))); }
+// Make parent's children match kids, changing only what differs. What the status poll redraws every 30 seconds
+// goes through here, so keyboard focus, a text selection and an open hint stay where they are.
+function sync(parent, kids) {
+  kids = kids.filter(k => k !== "" && k != null).map(k => k instanceof Node ? k : document.createTextNode(k));
+  kids.forEach((k, i) => {
+    const old = parent.childNodes[i];
+    if (!old) parent.append(k);
+    else if (old.nodeType !== k.nodeType || old.nodeName !== k.nodeName) old.replaceWith(k);
+    else if (old.nodeType === 3) { if (old.data !== k.data) old.data = k.data; }
+    else {
+      for (const {name} of [...old.attributes]) if (!k.hasAttribute(name) && name !== "aria-describedby") old.removeAttribute(name);
+      for (const {name, value} of [...k.attributes]) if (old.getAttribute(name) !== value) name === "style" ? old.style.cssText = value : old.setAttribute(name, value);  // the CSP blocks setAttribute("style")
+      sync(old, [...k.childNodes]);
+    }
+  });
+  while (parent.childNodes.length > kids.length) parent.lastChild.remove();
+}
+// A table row. In a heading row every cell is a column header; elsewhere rowHead() makes the first cell the row's.
+function row(cells, head) {
+  const tr = el("tr", {}, ...cells.map(c => c instanceof Node && /^T[HD]$/.test(c.tagName) ? c : el(head ? "th" : "td", {}, c)));
+  if (head) for (const c of tr.children) if (c.tagName === "TH") c.setAttribute("scope", "col");
+  return tr;
+}
+function rowHead(attrs, ...kids) { return el("th", {scope: "row", ...attrs}, ...kids); }
 function tip(text, help) { return el("span", {"data-tip": help, tabindex: 0}, text); }
 function numCell(text) { return el("td", {class: "num"}, text); }
+// A line in a series' color, as in the charts' legends: a dashed one for a dashed series.
+function keyMark(color, dash) { return el("span", {class: "key" + (dash ? " dash" : ""), style: (dash ? "color:" : "background:") + (color ? cssVar(color) : "transparent")}); }
 
-// --- clock ---
-function tick() {
-  const now = new Date(Date.now() + clockOffset);
-  $("utc").firstChild.nodeValue = now.toISOString().slice(11, 19) + " ";
-  setTimeout(tick, 1005 - (Date.now() + clockOffset) % 1000);
+// --- header: clocks, estimated error, pulse light, this device ---
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const DATE = {weekday: "short", year: "numeric", month: "short", day: "numeric"};
+const DATE_UTC = new Intl.DateTimeFormat(undefined, {...DATE, timeZone: "UTC"}), DATE_LOCAL = new Intl.DateTimeFormat(undefined, DATE);
+const setText = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
+let localFmt = null, localKey = "";
+// The local time as [digits, "AM"/"PM" or ""], in 12 or 24 hours as set (auto: whatever the browser's locale uses).
+function localTime(now) {
+  if (localKey !== prefs.clock) {
+    const h12 = prefs.clock === "auto" ? /^h1/.test(new Intl.DateTimeFormat(undefined, {hour: "numeric"}).resolvedOptions().hourCycle ?? "") : prefs.clock === "12";
+    localFmt = new Intl.DateTimeFormat(undefined, {hour: h12 ? "numeric" : "2-digit", minute: "2-digit", second: "2-digit", hourCycle: h12 ? "h12" : "h23"});
+    localKey = prefs.clock;
+  }
+  const parts = localFmt.formatToParts(now);
+  return [parts.filter(p => p.type !== "dayPeriod").map(p => p.value).join("").trim(), parts.find(p => p.type === "dayPeriod")?.value ?? ""];
 }
-function clockSub() {
-  const date = new Date(Date.now() + clockOffset).toLocaleDateString(undefined, {weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC"});
-  if (!isFinite(bestRtt)) return $("clock-sub").textContent = date;
-  const off = -clockOffset, err = bestRtt / 2;
-  const verdict = Math.abs(off) <= err ? `is in sync (±${err.toFixed(0)} ms)` : `is ${Math.abs(off).toFixed(0)} ms ${off > 0 ? "ahead" : "behind"} (±${err.toFixed(0)} ms)`;
-  $("clock-sub").textContent = `${date} · Your device ${verdict}`;
+// This device's clock against the server's, for the big clocks and the "Your device's clock" check: the last 8
+// status polls, about 4 minutes, and of those the one with the shortest round trip. Older ones drop out, so a
+// device clock that drifts or is set is followed instead of being measured once and trusted for good.
+const samples = [];  // [round trip, server's clock minus this device's], both in ms
+let skew0 = Date.now() - performance.now(), lastStep = 0;
+function syncClock(offset, rtt) {
+  if (!Number.isFinite(offset) || !(rtt >= 0)) return;
+  samples.push([rtt, offset]);
+  if (samples.length > 8) samples.shift();
+  [bestRtt, clockOffset] = samples.reduce((a, b) => b[0] <= a[0] ? b : a);
+  skew0 = Date.now() - performance.now();
+}
+function tick() {
+  setTimeout(tick, 1005 - (Date.now() + clockOffset) % 1000);  // first, so that nothing below can stop the clock
+  // The device's clock against its own steady timer: a jump means the clock was set or the device slept, so what
+  // was measured no longer holds. The margin and the pause are for browsers that round both timers to 100 ms.
+  const skew = Date.now() - performance.now();
+  if (Math.abs(skew - skew0) > 250 && Date.now() - lastStep > 10000) {
+    lastStep = Date.now(); skew0 = skew; samples.length = 0; bestRtt = Infinity;
+    if (!document.hidden) loadStatus();
+  }
+  renderClocks(); renderPulse(); renderDevice(); freshness();
+}
+function renderClocks() {
+  const now = new Date(Date.now() + clockOffset), [time, half] = localTime(now);
+  showClock("utc", now.toISOString().slice(11, 19));
+  setText("utc-date", DATE_UTC.format(now));
+  showClock("local", time, half);
+  setText("local-date", DATE_LOCAL.format(now));
+  const zone = ZONE.formatToParts(now).find(p => p.type === "timeZoneName")?.value;
+  setText("local-label", zone ? `Local (${zone})` : "Local");
+}
+// A clock's digits, with AM or PM after them. In the TrueTime theme each character is a seven-segment LED digit,
+// and the time is there as text too, for a screen reader and for anyone who copies it.
+function showClock(id, time, half = "") {
+  const e = $(id), lit = document.documentElement.dataset.theme === "truetime";
+  if (e.textContent === time + half && e.dataset.led === String(lit)) return;
+  e.dataset.led = lit;
+  e.replaceChildren(...(lit ? [el("span", {class: "sr"}, time), ...[...time].map(led)] : [time]), ...(half ? [el("small", {}, half)] : []));
+}
+// Which of a digit's segments are lit: a is the top bar, then clockwise to f, and g is the middle bar.
+const LED = {0: "abcdef", 1: "bc", 2: "abdeg", 3: "abcdg", 4: "bcfg", 5: "acdfg", 6: "acdefg", 7: "abc", 8: "abcdefg", 9: "abcdfg", "-": "g"};
+const LED_SHAPE = {a: "3,1 13,1 14.5,2.5 13,4 3,4 1.5,2.5", b: "15,3 16.5,4.5 16.5,12 15,13.5 13.5,12 13.5,4.5", c: "15,14.5 16.5,16 16.5,23.5 15,25 13.5,23.5 13.5,16",
+  d: "3,24 13,24 14.5,25.5 13,27 3,27 1.5,25.5", e: "1,14.5 2.5,16 2.5,23.5 1,25 -0.5,23.5 -0.5,16", f: "1,3 2.5,4.5 2.5,12 1,13.5 -0.5,12 -0.5,4.5", g: "3,12.5 13,12.5 14.5,14 13,15.5 3,15.5 1.5,14"};
+function led(ch) {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), colon = !(ch in LED);  // a colon, or whatever a locale puts between the digits
+  const add = (tag, a) => { const n = document.createElementNS(ns, tag); for (const k in a) n.setAttribute(k, a[k]); svg.append(n); };
+  svg.setAttribute("class", "led"); svg.setAttribute("viewBox", colon ? "0 0 6 28" : "-1 0 18 28"); svg.setAttribute("aria-hidden", "true");
+  if (colon) for (const y of [7.5, 17.5]) add("rect", {x: 1.5, y, width: 3, height: 3, class: "on"});
+  else for (const [k, points] of Object.entries(LED_SHAPE)) add("polygon", {points, ...(LED[ch].includes(k) && {class: "on"})});
+  return svg;
+}
+function renderHero(s) {
+  const sel = s.peers.find(p => p.state === "*" && p.err != null);
+  setText("est-err", sel ? "±" + si(sel.err, false, true) : s.chrony ? "No reference" : "—");
+  setText("est-err-sub", sel ? `chrony · reference ${sel.name}` : s.chrony ? "chrony has no source selected" : "chrony not responding");
+}
+function renderDevice() {
+  if (!isFinite(bestRtt) || failed && Date.now() - lastOk > STALE_MS) { setText("dev", "—"); setText("dev-sub", "\u00a0"); return; }
+  const off = Math.round(-clockOffset), err = Math.ceil(bestRtt / 2) + 1, a = Math.abs(off);  // + 1: both clocks are read in whole ms
+  setText("dev", a <= err ? "In sync" : (a < 1000 ? a + "\u00a0ms" : si(a / 1000)) + (off > 0 ? " ahead" : " behind"));
+  setText("dev-sub", (a <= err ? "with this server, to " : "of this server, ") + `±${err}\u00a0ms`);
+}
+// How fresh the data is, in the footer's words. While status polls fail the pill says so, amber at first; once
+// two in a row are missed, everything the server last said is dimmed instead of being left looking live.
+let lastOk = 0, failed = false, fails = 0, statusSeq = 0;
+function freshness() {
+  const age = Date.now() - lastOk, stale = failed && lastOk > 0 && age > STALE_MS;
+  const at = lastOk ? when((lastOk + clockOffset) / 1000, {...HMS, timeZoneName: "short"}) : "";
+  document.body.classList.toggle("stale", stale);
+  setText("updated", !lastOk ? (failed ? "No answer from the server yet; trying again" : "Connecting…")
+    : failed ? `No answer for ${dur(age / 1000)}; last update ${at}` : `Updated ${at} · live values every 30 s, charts every ${short(range) ? "30 s" : "5 min"}`);
+  if (!failed) return;
+  $("status").firstElementChild.className = "dot " + (stale || !lastOk ? "bad" : "warn");
+  setText("status-text", lastOk ? "No answer, retrying" : "Status unavailable");
+}
+
+// --- pulse light ---
+// It blinks only when the server reports a pulse: /api/pulse sends an event for each one ts2phc logs.
+// Without that feed (turned off, every viewer slot taken, tab hidden) it holds steady and follows the status poll.
+const pulse = {at: 0, o: 0, s: 0};
+let pulseSrc = null, pulseSince = 0, pulseRetry = 0;
+function pulseOpen() {
+  if (pulseSrc || document.hidden || !status?.pulse || !status.servo.phc || !window.EventSource || Date.now() < pulseRetry) return;
+  const src = pulseSrc = new EventSource("/api/pulse");
+  src.onopen = () => { pulseSince = Date.now(); };
+  src.onmessage = ev => {
+    let p;
+    try { p = JSON.parse(ev.data); } catch (e) { return; }
+    if (!Number.isFinite(p?.o)) return;
+    const now = Date.now(), again = now - pulse.at < 300;  // two clocks on one pulse blink once
+    Object.assign(pulse, {at: now, o: p.o, s: p.s});
+    renderPulse();
+    if ($("phc-live")) $("phc-live").textContent = liveOff(p.o * 1e-9);
+    if (!again && !calm.matches) $("pps").animate?.([{opacity: 1, transform: "scale(1.4)"}, {opacity: .45, transform: "scale(1)"}], {duration: 650, easing: "ease-out"});
+  };
+  src.onerror = () => {
+    if (src.readyState !== 2) return;  // otherwise the browser is reconnecting by itself
+    pulseClose();
+    pulseRetry = Date.now() + 60000;   // refused: every viewer slot is taken, or the feed is off
+  };
+}
+function pulseClose() { pulseSrc?.close(); pulseSrc = null; renderPulse(); }
+function renderPulse() {
+  const phc = status?.servo.phc, now = Date.now(), open = pulseSrc?.readyState === 1;
+  $("pps-vital").hidden = !!status && !phc && !pulse.at;  // a server without ts2phc has no pulses to show
+  const known = phc && now - lastOk < 2.5 * STATUS_MS;  // the status poll's view, while it is recent
+  const last = Math.max(pulse.at, phc ? lastOk - phc.age * 1000 : 0);
+  let cls = "", text = "—", sub = "\u00a0";
+  if (pulseSrc && now - pulse.at < 2500) [cls, text, sub] = pulse.s === 2 ? ["ok live", liveOff(pulse.o * 1e-9), "PHC offset, live"] : ["warn live", liveOff(pulse.o * 1e-9), "live, PHC not locked yet"];
+  else if (open && now - pulseSince >= 2500 || known && phc.age >= 10) [cls, text, sub] = ["warn", "No pulse", last ? "for " + dur((now - last) / 1000) : "\u00a0"];
+  else if (known) [cls, text, sub] = [phc.state === 2 ? "ok" : "warn", liveOff(phc.offset), phc.state === 2 ? "PHC offset, updated every 30 s" : "PHC not locked"];
+  $("pps").className = "dot pps " + cls;
+  setText("pps-text", text); setText("pps-sub", sub);
 }
 
 // --- tiles ---
 // gpsd reports PDOP 99.99 when there's no position solution, e.g. a u-blox timing receiver in TIME mode.
 function timeMode(g) { return g.pdop >= 99 && g.tdop != null && g.tdop < 99; }
-function tile(label, value, sub, labelHelp, subHelp) {
-  return el("div", {class: "tile"}, el("div", {class: "label"}, tip(label, labelHelp)), el("div", {class: "value"}, value),
+// o.id: for a value that is also updated between status polls. o.state: "warn" or "bad" when the value is outside
+// its good range; the tile then gets a colored edge and a dot, and its words should say what is wrong.
+function tile(label, value, sub, labelHelp, subHelp, o = {}) {
+  const dot = o.state ? [el("span", {class: "dot " + o.state, role: "img", "aria-label": o.state === "bad" ? "Problem:" : "Warning:"})] : [];
+  return el("div", {class: "tile" + (o.state ? " " + o.state : "")}, el("div", {class: "label"}, ...dot, tip(label, labelHelp)),
+    el("div", {class: "value" + (String(value).length > 12 ? " long" : ""), ...(o.id ? {id: o.id} : {})}, value),
     el("div", {class: "sub muted"}, subHelp ? tip(sub, subHelp) : sub));
+}
+// chrony's record of a source's last eight polls, in octal, has a gap: a 0 under its highest 1. A register
+// that is still filling after a restart (17, 177) has none, and is healthy.
+const missed = reach => { const v = parseInt(reach, 8); return !(v > 0) || (v & (v + 1)) !== 0; };
+// The check from outside the Pi's own loop: how many of the internet servers chrony compares against have this
+// clock inside their ±. One unreachable server is everyday; a disagreement, or half of them silent, is a warning.
+function crossCheck(peers) {
+  const ntp = peers.filter(p => p.mode === "^"), good = goodPeers(peers), off = good.filter(p => p.err != null && Math.abs(p.offset) > p.err).length;
+  const state = !ntp.length ? "" : !good.length || off > good.length / 2 ? "bad" : off || good.length * 2 <= ntp.length ? "warn" : "";
+  const words = off ? `${off} disagree` : good.length < ntp.length ? `${good.length} answering` : "all agree";
+  return tile("NTP cross-check", ntp.length ? `${good.length - off} / ${ntp.length}` : "—",
+    !ntp.length ? "no other servers configured" : good.length ? `${words} · median ${si(median(peers), true)}` : "none answering", HELP.vsNtp, null, {state});
 }
 function renderTiles(s) {
   const st = s.stats, h1 = st["1h"], g = s.gnss, c = s.chrony, phc = s.servo.phc, sys = s.servo.sys;
   const fresh = x => x && x.age < (x.via === "chrony" ? 25 : 10);  // chrony refclock is read every 15 s
   const locked = s.status === "ok" ? (st.locked_since ? Math.max(0, s.now - st.locked_since) : 0) : null;
   const fix = {0: "No fix", 1: "No fix", 2: "2D fix", 3: "3D fix"}[g.fix] ?? "Fix " + g.fix;
-  const tiles = [
-    tile("PHC offset vs PPS", fresh(phc) ? liveOff(phc.offset) : "—", "σ 1h " + si(h1.phc?.sd), HELP.phc, HELP.sd),
-    sys || h1.sys ? tile("System clock vs PHC", fresh(sys) ? liveOff(sys.offset) : "—", "σ 1h " + si(h1.sys?.sd), HELP.sys, HELP.sd)
-                  : tile("vs other NTP servers", median(s.peers) != null ? si(median(s.peers), true) : "—",
-                         `median of ${goodPeers(s.peers).length} servers`, HELP.vsNtp),
-    tile("Locked for", locked != null ? dur(locked) : "—", (locked != null ? "" : s.status_text + " · ") + (st["30d"].minutes < 0.9 * 43200 ? `${pct(st["30d"].avail)} of ${dur(st["30d"].minutes * 60)} recorded` : "30 days: " + pct(st["30d"].avail)), HELP.lockedFor, HELP.avail30),
-    tile("Satellites", `${g.used} / ${g.seen}`, `${fix} · used / tracked`, HELP.sats, HELP.fix),
-    tile("Signal", g.cno != null ? g.cno.toFixed(1) + " dB-Hz" : "—", "mean C/N₀ of used satellites", HELP.cno),
-    tile("Dilution", g.tdop != null ? "TDOP " + g.tdop.toFixed(2) : "—", timeMode(g) ? "TIME mode · fixed position" : g.pdop != null ? "PDOP " + g.pdop.toFixed(2) : "\u00a0", HELP.tdop, timeMode(g) ? HELP.timemode : g.pdop != null && HELP.pdop),
-    tile("Stratum", c ? String(c.stratum) : "—", c ? `ref ${c.ref} · leap ${c.leap.toLowerCase()}` : "chrony not responding", HELP.stratum, c && HELP.ref),
-    tile("PHC frequency", fresh(phc) ? (phc.freq > 0 ? "+" : "") + phc.freq + " ppb" : "—",
-         s.temp != null ? `SoC ${s.temp.toFixed(1)} °C` : "\u00a0", HELP.freq, s.temp != null && HELP.temp),
-  ];
-  $("tiles").replaceChildren(...tiles);
+  // A servo's tile: its live offset, or what is wrong with it.
+  const servo = (x, name, key, help, unlocked, id) => fresh(x) && x.state === 2 ? tile(name, liveOff(x.offset), "σ 1h " + si(h1[key]?.sd), help, HELP.sd, {id})
+    : fresh(x) ? tile(name, liveOff(x.offset), unlocked, help, null, {id, state: "warn"})
+    : tile(name, "—", x ? "no data for " + dur(x.age) : "no data", help, null, {id, state: "bad"});
+  const share = st["30d"].minutes < 0.9 * 43200 ? `locked ${pct(st["30d"].avail)} of ${dur(st["30d"].minutes * 60)}` : "30 days: " + pct(st["30d"].avail);
+  const unsynced = c && (c.stratum < 1 || c.stratum > 15 || /not sync/i.test(c.leap));
+  sync($("tiles"), [
+    servo(phc, "PHC offset vs PPS", "phc", HELP.phc, "not locked to the PPS", "phc-live"),
+    sys || h1.sys ? servo(sys, "System clock vs PHC", "sys", HELP.sys, "not following the PHC")
+                  : tile("Dilution", g.tdop != null ? "TDOP " + g.tdop.toFixed(2) : "—", timeMode(g) ? "TIME mode · fixed position" : g.pdop != null ? "PDOP " + g.pdop.toFixed(2) : "\u00a0", HELP.tdop, timeMode(g) ? HELP.timemode : g.pdop != null && HELP.pdop),
+    crossCheck(s.peers),
+    tile("Locked for", locked != null ? dur(locked) : "Not locked", share, HELP.lockedFor, HELP.avail30, {state: s.status === "ok" ? "" : s.status}),
+    tile("Satellites", `${g.used} / ${g.seen}`, `${fix} · used / tracked`, HELP.sats, HELP.fix, {state: !g.used ? "bad" : g.fix < 2 ? "warn" : ""}),
+    tile("Signal", g.cno != null ? g.cno.toFixed(1) + " dB-Hz" : "—", g.cno != null && g.cno < CNO_LOW ? "weak: mean of used satellites" : "mean of used satellites", HELP.cno, null,
+         {state: g.cno != null && g.cno < CNO_LOW ? "warn" : ""}),
+    tile("Stratum", c ? String(c.stratum) : "—", c ? `ref ${c.ref} · leap ${c.leap.toLowerCase()}` : "chrony not responding", HELP.stratum, c && HELP.ref(c.ref),
+         {state: !c || unsynced ? "bad" : c.stratum > 1 ? "warn" : ""}),
+    tile("PHC frequency", fresh(phc) ? fmtVal(phc.freq, "ppb", true) : "—", s.temp != null ? `SoC ${s.temp.toFixed(1)} °C` : "\u00a0", HELP.freq, s.temp != null && HELP.temp),
+  ]);
+  setText("sys-how", !sys ? "phc2sys, or chrony's PHC refclock" : sys.via === "chrony" ? "chrony's PHC refclock" : "phc2sys");
 }
 
 // --- stability table + day strip ---
 function renderStats(st) {
-  const wins = ["1h", "24h", "7d", "30d"], t = $("stats");
+  const wins = ["1h", "24h", "7d", "30d"];
   const SPAN = {"1h": 60, "24h": 1440, "7d": 10080, "30d": 43200};  // minutes per window
-  const head = w => st[w].minutes < 0.9 * SPAN[w]
-    ? el("th", {}, tip(w + "*", `Only ${dur(st[w].minutes * 60)} of data in this window so far`)) : w;
-  const rows = [row(["", ...wins.map(head)], true), row([el("td", {}, tip("Locked", HELP.locked)), ...wins.map(w => numCell(pct(st[w].avail)))])];
-  for (const [src, [name, , short]] of Object.entries(SERVO)) {
+  const thin = wins.filter(w => st[w].minutes < 0.9 * SPAN[w]), held = new Map();  // windows not full yet, by how much they hold
+  for (const w of thin) { const k = dur(st[w].minutes * 60); held.set(k, [...(held.get(k) ?? []), w]); }
+  const rows = [row([el("td", {}), ...wins.map(w => thin.includes(w) ? w + "*" : w)], true), row([rowHead({}, tip("Locked", HELP.locked)), ...wins.map(w => numCell(pct(st[w].avail)))])];
+  for (const [src, [name, , abbr]] of Object.entries(SERVO)) {
     if (!wins.some(w => st[w][src])) continue;
-    const label = (text, help) => el("td", {}, tip(short + " " + text, `${name}: ${help}`));
+    const label = (text, help) => rowHead({}, tip(abbr + " " + text, `${name}: ${help}`));
     rows.push(row([label("σ", HELP.sd), ...wins.map(w => numCell(si(st[w][src]?.sd)))]));
     rows.push(row([label("mean", HELP.mean), ...wins.map(w => numCell(si(st[w][src]?.mean, true)))]));
-    rows.push(row([label("max |x|", HELP.max), ...wins.map(w => numCell(si(st[w][src]?.max)))]));
+    rows.push(row([label("peak", HELP.max), ...wins.map(w => numCell(si(st[w][src]?.max, false, true)))]));
   }
-  t.replaceChildren(...rows);
-  $("days").replaceChildren(...st.days.map(([ts, frac]) => {
-    const day = new Date(ts * 1000).toLocaleDateString(undefined, {month: "short", day: "numeric", timeZone: "UTC"});
-    return el("span", {class: grade(frac), "data-tip": `${day}: ${frac == null ? "no data" : pct(frac) + " locked to GNSS"}`});
+  sync($("stats"), rows);
+  $("stats-note").hidden = !thin.length;
+  setText("stats-note", thin.length ? "* Not full yet: " + [...held].map(([k, ws]) => `${ws.join(", ")} ${ws.length > 1 ? "hold" : "holds"} ${k}`).join("; ") + "." : "");
+  // The lock strip: a day's grade, and whether the whole day is on record.
+  const dayName = ts => new Date(ts * 1000).toLocaleDateString(undefined, {...MD, timeZone: "UTC"}), count = k => st.days.filter(d => grade(d[1]) === k).length;
+  sync($("days"), st.days.map(([ts, frac, mins], i, all) => {
+    const part = frac != null && mins != null && mins < 1296;  // under nine tenths of a day
+    return el("span", {class: grade(frac) + (part ? " part" : ""), "data-tip": `${dayName(ts)}: ${frac == null ? "no data"
+      : pct(frac) + " locked to GNSS" + (part ? `, ${dur(mins * 60)} recorded` + (i === all.length - 1 ? " so far today" : "") : "")}`});
   }));
+  const sum = `Lock by day over the last 30 days: ${count("ok")} at 99.9% or better, ${count("warn")} from 99% up, ${count("bad")} under 99%, ${count("")} with no data.`;
+  $("days").setAttribute("aria-label", sum); $("days").dataset.tip = sum;  // the hint opens on keyboard focus; the mouse and a finger get each day's own
+  sync($("days-axis"), [0, 7, 15, 22, 29].filter(i => st.days[i]).map(i => el("span", {}, dayName(st.days[i][0]))));
 }
 
 // --- satellites ---
@@ -479,14 +1024,14 @@ function renderConstellations(s) {
     if (sat.ss > 0) { b.seen++; b.ss += sat.ss; }
     if (sat.u) b.used++;
   }
-  const rows = [row(["Constellation", tip("Used", HELP.used), tip("Tracked", HELP.tracked), tip("Mean C/N₀", HELP.cnoCol)], true)];
+  const rows = [row(["Constellation", tip("Used", HELP.used), tip("Tracked", HELP.tracked), tip(el("span", {}, "Mean C/N", el("sub", {}, "0"), " (tracked)"), HELP.cnoCol)], true)];
   for (const g of Object.keys(by).map(Number).sort((a, b) => GNSS_ORDER.indexOf(a) - GNSS_ORDER.indexOf(b))) {
     const b = by[g];
-    rows.push(row([el("td", {}, el("span", {class: "sw", style: `background:var(${GNSS_COLOR[g] ?? "--muted"})`}), GNSS[g] ?? "Other"),
+    rows.push(row([rowHead({}, el("span", {class: "sw", style: `background:var(${GNSS_COLOR[g] ?? "--muted"})`}), GNSS[g] ?? "Other"),
                    numCell(b.used), numCell(b.seen), numCell(b.seen ? (b.ss / b.seen).toFixed(1) + " dB-Hz" : "—")]));
   }
   if (rows.length === 1) rows.push(row([el("td", {colspan: 4, class: "muted"}, "No satellite data from gpsd")]));
-  $("constellations").replaceChildren(...rows);
+  sync($("constellations"), rows);
   const g = s.gnss, parts = [];
   if (timeMode(g)) parts.push("TIME mode (fixed position)");
   else if (g.pdop != null) parts.push(`PDOP ${g.pdop.toFixed(2)}`);
@@ -498,15 +1043,15 @@ function renderConstellations(s) {
 function renderGalmon(s) {
   const g = s.galmon, ct = s.cirt, ns = v => v == null ? "—" : si(v * 1e-9, true);
   const ctDay = ct ? new Date((ct.mjd - 40587) * 864e5).toLocaleDateString(undefined, {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) : null;
-  const rows = [row(["System", tip("vs UTC(k)", HELP.sysUtc), tip("vs GPS", HELP.sysGps),
-                     tip("Prior Circular T", ct ? `${HELP.cirt} Circular T ${ct.issue}, values for ${ctDay}.` : HELP.cirt)], true)];
-  if (g || ct) for (const [name, c, utc, gps, bipm] of GALMON)
-    rows.push(row([el("td", {}, el("span", {class: "sw", style: `background:var(${GNSS_COLOR[c]})`}), name),
+  const rows = [row(["Constellation", tip("vs UTC(k)", HELP.sysUtc), tip("vs GPS", HELP.sysGps),
+                     tip(ct ? "Circular T " + ct.issue : "Circular T", ct ? `${HELP.cirt} Circular T ${ct.issue}, values for ${ctDay}.` : HELP.cirt)], true)];
+  if (g || ct) for (const [name, c, utc, gps, bipm] of GALMON)  // the line key of the chart; BeiDou has no line there
+    rows.push(row([rowHead({}, keyMark(utc !== "bds_utc" && GNSS_COLOR[c]), name),
                    numCell(ns(g?.[utc])), numCell(gps ? ns(g?.[gps]) : "—"), numCell(ns(ct?.[bipm]))]));
   else rows.push(row([el("td", {colspan: 4, class: "muted"}, "No recent data from galmon.eu or BIPM")]));
-  $("galmon").replaceChildren(...rows);
-  const parts = [g && `GNSS offsets last updated ${dur(s.now - g.ts)} ago`, ct && `Circular T last updated ${dur(s.now - ct.published)} ago`].filter(Boolean);
-  $("galmon-sub").textContent = (parts.length ? parts.join(", ") + ". " : "") + "BeiDou's offset is always 0 in Galmon's data, so it is not on the graph.";
+  sync($("galmon"), rows);
+  const parts = [g && `Broadcast offsets fetched ${dur(s.now - g.ts)} ago`, ct && `Circular T ${ct.issue} published ${dur(s.now - ct.published)} ago (values for ${ctDay})`].filter(Boolean);
+  setText("galmon-sub", (parts.length ? parts.join(". ") + ". " : "") + "BeiDou's offset is always 0 in Galmon's data, so it is not on the chart.");
 }
 
 // --- NTP sources ---
@@ -515,34 +1060,42 @@ function slotFor(name) {
   return peerSlot[name] < 8 ? `--s${peerSlot[name] + 1}` : "--muted";
 }
 function renderPeers(peers) {
-  const STATE = {"*": "selected", "+": "combined", "-": "not combined", "?": "unusable or compare-only (noselect)", "x": "falseticker", "~": "too variable"};
+  const STATE = {"*": "selected", "+": "combined", "-": "not combined", "?": "not selectable", "x": "falseticker", "~": "too variable"};
   const rx = peers.some(p => "lastrx" in p);  // only sent with the detail sections on
-  const rows = [row(["Source", tip("St", HELP.st), tip("Reach", HELP.reach), el("th", {class: "wide"}, tip("Poll", HELP.poll)), ...(rx ? [el("th", {class: "wide"}, tip("Last rx", HELP.lastrx))] : []), tip("Offset", HELP.peerOff), ...(rx ? [el("th", {class: "wide"}, tip("Measured", HELP.meas))] : []), el("th", {class: "wide"}, tip("±Error", HELP.err)), tip("σ", HELP.peerSd)], true)];
-  for (const p of peers) {
-    const sw = p.mode === "^" ? el("span", {class: "sw", style: `background:var(${slotFor(p.name)})`}) : el("span", {class: "sw"});
-    rows.push(row([el("td", {title: STATE[p.state] ?? p.state}, sw, el("span", {class: "num"}, p.state + " "), p.name),
-                   numCell(p.stratum), numCell(p.reach), el("td", {class: "num wide"}, p.poll >= 0 ? 2 ** p.poll + "s" : (2 ** p.poll).toFixed(2) + "s"),
+  const rows = [row(["Source", tip("St", HELP.st), tip("Reach", HELP.reach), el("th", {class: "wide"}, tip("Poll", HELP.poll)), ...(rx ? [el("th", {class: "wide"}, tip("Last rx", HELP.lastrx))] : []), tip("Offset", HELP.peerOff), ...(rx ? [el("th", {class: "wide"}, tip("Adjusted", HELP.adj))] : []), el("th", {class: "wide"}, tip("±Error", HELP.err)), tip("σ", HELP.peerSd)], true)];
+  for (const p of peers) {  // the line key of the chart above; a reference clock has no line there
+    const word = p.state === "?" && p.reach === "0" ? "not answering" : STATE[p.state] ?? p.state;
+    rows.push(row([rowHead({title: word}, keyMark(p.mode === "^" && slotFor(p.name)), el("span", {class: "num"}, p.state + " "), p.name, el("span", {class: "state-word"}, word)),
+                   numCell(p.stratum), el("td", {class: "num"}, ...(missed(p.reach) ? [el("span", {class: "dot warn", "data-tip": HELP.reachMiss, tabindex: 0})] : []), p.reach),
+                   el("td", {class: "num wide"}, p.poll >= 0 ? 2 ** p.poll + "s" : (2 ** p.poll).toFixed(2) + "s"),
                    ...(rx ? [el("td", {class: "num wide"}, dur(p.lastrx))] : []),
-                   numCell(si(p.offset, true)), ...(rx ? [el("td", {class: "num wide"}, si(p.meas, true))] : []), el("td", {class: "num wide"}, si(p.err)), numCell(si(p.sd))]));
+                   numCell(si(p.offset, true, true)), ...(rx ? [el("td", {class: "num wide"}, si(p.adj, true, true))] : []), el("td", {class: "num wide"}, si(p.err, false, true)), numCell(si(p.sd, false, true))]));
   }
   if (rows.length === 1) rows.push(row([el("td", {colspan: 9, class: "muted"}, "No sources reported by chrony")]));
-  $("peers").replaceChildren(...rows);
+  sync($("peers"), rows);
+  setText("sources-n", `All time sources (${peers.length})`);
 }
 
-function renderFooter(s) {
-  $("services").replaceChildren(...s.sources.map(v => el("span", {}, el("span", {class: "dot " + (v.ok ? "ok" : "bad")}),
-    tip(v.name, HELP[v.name]), v.ok ? "" : el("span", {class: "muted"}, "no data"))));
+// The chain from the antenna to the NTP port, under the status pill: which stage has no data, or is not locked.
+function renderChain(s) {
+  const stages = s.sources.slice().sort((a, b) => (CHAIN[a.name]?.[1] ?? 9) - (CHAIN[b.name]?.[1] ?? 9));
+  sync($("services"), stages.flatMap((v, i) => [...(i ? [el("span", {class: "muted", "aria-hidden": "true"}, "→")] : []),
+    el("span", {}, el("span", {class: "dot " + (!v.ok ? "bad" : v.locked === false ? "warn" : "ok")}), tip(CHAIN[v.name]?.[0] ?? v.name, `${HELP[v.name] ?? ""} (${v.name})`.trim()),
+       ...(!v.ok ? [el("span", {class: "muted"}, "no data")] : v.locked === false ? [el("span", {class: "muted"}, v.name === "gpsd" ? "no fix" : "not locked")] : []))]));
 }
 
 // --- charts ---
-function niceCeil(x) { const p = 10 ** Math.floor(Math.log10(x)), f = x / p; return ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find(n => f <= n)) * p; }
-// Largest value to fit on the axis. A few points per series (2%, at least 1) far above the rest don't count.
+function niceCeil(x) { const p = 10 ** Math.floor(Math.log10(x)), f = x / p; return ([1, 2, 4, 6, 8].find(n => f <= n) ?? 10) * p; }  // the tick half-way up is then one digit too
+// Largest value to fit on the axis: what the series usually reach. A reboot's transient far above that is
+// left to the arrows at the edge, so a handful of points cannot flatten a month of lines.
 function axisMax(series) {
   let max = 0;
   for (const s of series) {
     const peaks = s.pts.map(p => Math.max(...p.slice(1).filter(v => v != null).map(Math.abs))).filter(isFinite).sort((a, b) => b - a);
-    const n = peaks.length, typical = n >= 10 ? peaks[Math.max(1, Math.floor(n * 0.02))] : 0;
-    max = Math.max(max, (typical ? peaks.find(v => v <= 3 * typical) : peaks[0]) ?? 0);
+    const n = peaks.length, typical = n >= 10 ? peaks[Math.floor(n * 0.1)] : 0;  // 90th percentile
+    let kept = (typical ? peaks.find(v => v <= 4 * typical) : peaks[0]) ?? 0;
+    kept = peaks.find(v => v <= 1.5 * kept) ?? kept;  // no arrow for a point only just off the scale
+    max = Math.max(max, kept);
   }
   return max;
 }
@@ -552,293 +1105,893 @@ function autoRange(series) {
   const v = series.flatMap(s => s.pts.flatMap(p => p.slice(1).filter(x => x != null))).sort((a, b) => a - b), n = v.length;
   if (!n) return null;
   const k = n >= 10 ? Math.max(1, Math.floor(n * 0.02)) : 0, reach = 3 * (v[n - 1 - k] - v[k]);
-  let a = reach ? v.find(x => x >= v[k] - reach) : v[0], b = reach ? v.findLast(x => x <= v[n - 1 - k] + reach) : v[n - 1];
+  let a = v[0], b = v[n - 1];
+  if (reach) { a = v.find(x => x >= v[k] - reach); for (let i = n - 1; i >= 0; i--) if (v[i] <= v[n - 1 - k] + reach) { b = v[i]; break; } }
   if (a === b) { const pad = Math.abs(a) * 0.01 || 1; a -= pad; b += pad; }
   return [a, b];
 }
+// Times for the labels under a chart px wide that runs from x0 to x1: round clock times in the zone the charts
+// are shown in, as many as fit. Whole days go by the calendar, so they stay on midnight across a daylight-saving
+// change; a week's start is a Monday.
+const TICK_STEPS = [60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 604800];
+function timeTicks(x0, x1, px) {
+  const step = TICK_STEPS.find(s => s / (x1 - x0) * px >= 60) ?? 604800, out = [];
+  if (step >= 86400) {
+    const utc = prefs.zone === "utc", d = new Date(x1 * 1000), back = n => utc ? d.setUTCDate(d.getUTCDate() - n) : d.setDate(d.getDate() - n);
+    utc ? d.setUTCHours(0, 0, 0, 0) : d.setHours(0, 0, 0, 0);
+    if (step === 604800) while ((utc ? d.getUTCDay() : d.getDay()) !== 1) back(1);
+    for (; d / 1000 >= x0; back(step / 86400)) out.unshift(d / 1000);
+  } else {
+    const off = zoneOff(x1);
+    for (let t = Math.ceil((x0 + off) / step) * step - off; t <= x1; t += step) out.push(t);
+  }
+  return {step, ticks: out};
+}
+// The time axis of a chart W wide and H high with margins L, Rt, T and B: a mark and a label at each tick. A
+// midnight is labeled with its date, and on a chart of several days it gets a line up the whole plot.
+function xAxis(add, X, x0, x1, W, H, L, Rt, T, B) {
+  const {step, ticks} = timeTicks(x0, x1, W - L - Rt);
+  for (const t of ticks) {
+    const x = X(t), midnight = (t + zoneOff(t)) % 86400 === 0, text = when(t, step >= 86400 || midnight ? MD : HM), half = text.length * 3.4;
+    add("line", {x1: x, x2: x, y1: midnight && x1 - x0 > 86400 ? T : H - B, y2: H - B + 4, stroke: cssVar(midnight ? "--zero" : "--line"), "stroke-width": 1});
+    add("text", {x: Math.max(L + half, Math.min(x, W - Rt - half)), y: H - 4, "text-anchor": "middle", class: "axis"}, text);  // centered on its mark, but kept inside the plot
+  }
+}
+
+// --- readouts: a chart's crosshair and the box of values beside it ---
+// With a mouse the readout follows the pointer and goes when the pointer leaves. A tap opens it until the next
+// tap somewhere else, and a sideways drag of the finger moves it; up and down still scrolls the page. With the
+// keyboard the left and right arrows step through the samples and Escape closes it.
+let reading = null;  // the plot whose readout a tap, a click or the keyboard left open
+function readout(box, svg, show, hide, stops) {
+  const at = e => e.clientX - svg.getBoundingClientRect().left;  // offsetX would be measured from whatever line is under the pointer
+  const keep = () => { if (reading && reading !== box) reading.chart?.hide(); reading = box; };
+  let downX = null, scrub = false;
+  svg.addEventListener("pointerdown", e => { downX = e.clientX; scrub = false; });
+  svg.addEventListener("pointermove", e => {
+    if (e.pointerType !== "mouse") {  // a finger: only once it has clearly gone sideways, so a scroll that starts on a chart opens nothing
+      if (downX == null || !scrub && Math.abs(e.clientX - downX) <= 10) return;
+      scrub = true; keep();
+    }
+    box._away = e.pointerType !== "mouse";
+    show(at(e));
+  });
+  svg.addEventListener("click", e => { keep(); box._away = e.pointerType !== "mouse" && e.pointerType !== undefined; show(at(e)); });
+  for (const type of ["pointerup", "pointercancel"]) svg.addEventListener(type, () => { downX = null; });  // cancel: the touch became a scroll
+  svg.addEventListener("pointerleave", e => { if (e.pointerType === "mouse" && reading !== box) hide(); });  // a lifted finger "leaves" too
+  const i = box._key && box._pin != null && stops.length ? stops.reduce((best, x, k) => Math.abs(x - box._x) < Math.abs(stops[best] - box._x) ? k : best, 0) : null;
+  box.chart = {show, hide, stops, i};
+}
+document.addEventListener("pointerdown", e => { if (reading && !reading.contains(e.target)) { reading.chart?.hide(); reading = null; } });
+document.addEventListener("keydown", e => {
+  const box = e.target, c = box.chart;
+  if (!c || e.altKey || e.ctrlKey || e.metaKey) return;  // leave Alt+Left (Back) alone
+  if (e.key === "Escape") { c.i = null; box._key = false; return c.hide(); }
+  const step = {ArrowLeft: -1, ArrowRight: 1, ...(c.i != null && {Home: -1e9, End: 1e9})}[e.key];  // Home and End scroll the page until the crosshair is in use
+  if (!step || !c.stops.length) return;
+  e.preventDefault();
+  c.i = Math.min(c.stops.length - 1, Math.max(0, (c.i ?? c.stops.length) + step * (e.shiftKey ? 10 : 1)));
+  if (reading && reading !== box) reading.chart?.hide();
+  reading = box; box._key = box._away = true;
+  c.show(c.stops[c.i]);
+  $("say").textContent = [...box.querySelectorAll(".tip > div")].map(d => d.textContent.trim()).join(". ");  // for a screen reader
+});
+// Put a readout's box where it hides the least: beside the crosshair at tx when it fits there under a mouse,
+// otherwise above the plot, clear of the finger and the data, or below it when the top of the window (or the
+// bar stuck there) leaves no room above.
+function place(box, svg, tip, tx, W, H) {
+  const w = tip.offsetWidth, h = tip.offsetHeight, side = box._away ? null : tx + 12 + w <= W ? tx + 12 : tx - 12 - w >= 0 ? tx - 12 - w : null;
+  const room = svg.getBoundingClientRect().top - Math.max(0, document.querySelector(".pick").getBoundingClientRect().bottom);
+  tip.style.left = (side ?? Math.min(Math.max(0, tx - w / 2), W - w)) + "px";
+  tip.style.top = (side != null ? 0 : room >= h + 8 ? -(h + 4) : H + 4) + "px";
+}
+// A chart's name for a screen reader: its heading, as written before the "#" link was added to it.
+const chartName = box => box.closest(".chart, .tile")?.querySelector("h3")?.dataset.name ?? "Chart";
+
 // o.kind: "signed" (default) centers the axis on 0, "pos" starts it at 0, "auto" fits it to the data.
-// o.unit: "s" (default) scales to ns…s and "B/s" to kB/s and MB/s; any other is shown as given.
-// o.top fixes the top of a "pos" axis; o.events are [time, kind, detail] to mark with dashed lines.
+// o.unit: "s" (default) and the others scaleOf() knows are scaled to fit; any other is shown as given.
+// o.top fixes the top of a "pos" axis; o.integer keeps the ticks on whole numbers; o.events are [time, kind,
+// detail] to mark with dashed lines. A series with step or hold keeps its value until the next sample.
 function plot(box, series, x0, x1, o = {}) {
   const kind = o.kind ?? "signed", unit = o.unit ?? "s", signed = o.signed ?? kind === "signed", events = (o.events ?? []).filter(e => e[0] >= x0 && e[0] <= x1);
-  const W = Math.max(260, box.clientWidth), H = box.clientHeight, L = o.left ?? 58, Rt = 6, T = 6, B = 20;
+  const W = Math.max(260, box.clientWidth), H = box.clientHeight, L = o.left ?? 58, Rt = 6, T = 6, B = 20, span = x1 - x0;
+  if (!H) return;  // not on screen (its section is hidden): drawn when it is shown
   const auto = kind === "auto" && autoRange(series), max = o.top ?? axisMax(series);
-  if (kind === "auto" ? !auto : kind === "pos" ? !series.some(s => s.pts.length) : !max) { box.replaceChildren(el("div", {class: "empty"}, "No data yet")); return; }
-  const scaleOf = a => unit === "s" ? unitFor(a) : unit === "B/s" ? BYTES(a) : [1, unit];
+  box.chart = null;
+  if (kind === "auto" ? !auto : !series.some(s => s.pts.length)) {
+    box._pin = null;
+    box.replaceChildren(el("div", {class: "empty"}, "No samples in this range"));
+    box.setAttribute("aria-label", chartName(box) + ": no samples in this range.");
+    return;
+  }
   let lo, hi, ticks, m, u;
   if (kind === "signed") {
-    [m, u] = scaleOf(max);
-    hi = niceCeil(max * m) / m; lo = -hi; ticks = [lo, lo / 2, 0, hi / 2, hi];
+    const top = max || (unit === "s" ? 1e-9 : 1);  // a series of nothing but zeros still gets an axis
+    [m, u] = scaleOf(unit, top);
+    hi = niceCeil(top * m) / m; lo = -hi; ticks = [lo, lo / 2, 0, hi / 2, hi];
   } else {
     const [a, b] = auto || [0, max || (unit === "s" ? 1e-6 : 1)];
-    [m, u] = scaleOf(Math.max(Math.abs(a), Math.abs(b)));
-    const step = niceStep((b - a) * m / 4) / m;
+    [m, u] = scaleOf(unit, Math.max(Math.abs(a), Math.abs(b)));
+    const step = Math.max(o.integer ? 1 / m : 0, niceStep((b - a) * m / 4) / m);
     lo = Math.floor(a / step + 1e-9) * step; hi = o.top ?? Math.ceil(b / step - 1e-9) * step;
     ticks = Array.from({length: Math.round((hi - lo) / step) + 1}, (_, i) => lo + i * step);
   }
-  const val = v => fmtVal(v, unit, signed);
-  const X = t => L + (t - x0) / (x1 - x0) * (W - L - Rt), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
+  // A value for the readout and the arrows. Where the axis rescales its unit (s, B/s, ppm, /s) the value is
+  // given in the axis's unit, so that the rows of one readout compare; one that is off the scale, or too small
+  // to show there, keeps its own.
+  const full = Math.max(Math.abs(lo), Math.abs(hi)) * m, dp = Math.max(0, Math.min(u === "ns" ? 1 : 2, 2 - Math.floor(Math.log10(full))));
+  const val = (v, sg = signed) => {
+    const a = Math.abs(v) * m;
+    if (v == null || u === unit && unit !== "s" || a > full || a && a < 0.5 / 10 ** dp) return fmtVal(v, unit, sg);
+    const s = (v * m).toFixed(dp);
+    return (+s ? (sg && v > 0 ? "+" : "") + s.replace("-", "−") : "0") + " " + u;
+  };
+  const X = t => L + (t - x0) / span * (W - L - Rt), Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("aria-hidden", "true");
   const add = (tag, a, text) => { const n = document.createElementNS(ns, tag); for (const k in a) n.setAttribute(k, a[k]); if (text != null) n.textContent = text; svg.append(n); return n; };
   for (const v of ticks) {
     const zero = Math.abs(v) < (hi - lo) * 1e-9, n = String(+(v * m).toPrecision(kind === "signed" ? 3 : 10)).replace("-", "−");
     add("line", {x1: L, x2: W - Rt, y1: Y(v), y2: Y(v), stroke: cssVar(zero ? "--zero" : "--line"), "stroke-width": 1});
     add("text", {x: L - 6, y: Y(v) + 4, "text-anchor": "end", class: "axis"}, zero ? "0" : (signed && v > 0 ? "+" : "") + n + (u === "%" ? u : u && " " + u));
   }
-  const span = x1 - x0, xticks = W < 520 ? 2 : 4;
-  const fmt = span <= 86400 ? {hour: "2-digit", minute: "2-digit", hourCycle: "h23"} : {month: "short", day: "numeric"};
-  for (let i = 0; i <= xticks; i++) {
-    const t = x0 + span * i / xticks;
-    add("text", {x: X(t), y: H - 4, "text-anchor": i ? i === xticks ? "end" : "middle" : "start", class: "axis"}, new Date(t * 1000).toLocaleString(undefined, fmt));
-  }
+  xAxis(add, X, x0, x1, W, H, L, Rt, T, B);
   const segments = s => { const out = []; let cur = []; for (const p of s.pts) { if (cur.length && p[0] - cur[cur.length - 1][0] > s.gap) { out.push(cur); cur = []; } cur.push(p); } if (cur.length) out.push(cur); return out; };
   const clip = add("clipPath", {id: box.id + "-clip"}), area = document.createElementNS(ns, "rect");
   for (const [k, v] of Object.entries({x: L, y: T - 1, width: W - L, height: H - T - B + 2})) area.setAttribute(k, v);
   clip.append(area);
-  const inPlot = {"clip-path": `url(#${box.id}-clip)`};
-  for (const e of events) add("line", {x1: X(e[0]), x2: X(e[0]), y1: T, y2: H - B, stroke: cssVar(EVENTS[e[1]]?.[1] ?? "--muted"), "stroke-width": 1, "stroke-dasharray": "3 3"});
+  // Events closer together than a mark is wide share one line, in the color of the most serious.
+  for (const e of spaced(events, eventColor, e => X(e[0]), 8)) add("line", {x1: X(e[0]), x2: X(e[0]), y1: T, y2: H - B, stroke: cssVar(eventColor(e)), "stroke-width": 1, "stroke-dasharray": "3 3"});
   for (const s of series) {
-    const color = cssVar(s.color);
+    const color = cssVar(s.color), mine = {"clip-path": `url(#${box.id}-clip)`, "data-s": s.name};  // data-s: the legend can single the series out
     for (const seg of segments(s)) {
-      if (s.band) add("polygon", {...inPlot, fill: color, "fill-opacity": .16, points: [...seg.map(p => `${X(p[0])},${Y(p[3])}`), ...seg.slice().reverse().map(p => `${X(p[0])},${Y(p[2])}`)].join(" ")});
-      if (seg.length === 1) add("circle", {...inPlot, cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 2.5, fill: color});
-      else add("path", {...inPlot, d: seg.map((p, i) => (i ? (s.step ? "H" + X(p[0]).toFixed(1) + "V" : "L" + X(p[0]).toFixed(1) + ",") : "M" + X(p[0]).toFixed(1) + ",") + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round"});
+      if (s.band) add("polygon", {...mine, fill: color, "fill-opacity": .16, points: [...seg.map(p => `${X(p[0])},${Y(p[3])}`), ...seg.slice().reverse().map(p => `${X(p[0])},${Y(p[2])}`)].join(" ")});
+      if (seg.length === 1) add("circle", {...mine, cx: X(seg[0][0]), cy: Y(seg[0][1]), r: 2.5, fill: color});
+      else add("path", {...mine, d: seg.map((p, i) => (i ? (s.step ? "H" + X(p[0]).toFixed(1) + "V" : "L" + X(p[0]).toFixed(1) + ",") : "M" + X(p[0]).toFixed(1) + ",") + Y(p[1]).toFixed(1)).join(""), fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round"});
     }
   }
-  // Spikes past the axis: an arrow at the edge, labeled with the peak. Neighbors share one.
+  // Spikes past the axis: an arrow at the edge, labeled with the peak. Neighbors share one. A label goes on the
+  // side that is clear of the arrows next to it, and is left out when neither is; the readout still has it.
   for (const dir of [1, -1]) {
     const spikes = [], edge = dir > 0 ? hi : lo;
-    const over = series.flatMap(s => s.pts.map(p => [X(p[0]), dir * Math.max(...p.slice(1).filter(v => v != null).map(v => dir * v)), s.color]))
+    const over = series.flatMap(s => s.pts.filter(p => p[0] >= x0).map(p => [X(p[0]), dir * Math.max(...p.slice(1).filter(v => v != null).map(v => dir * v)), s.color, s.signed ?? signed]))
       .filter(([, v]) => dir * v > dir * edge + (hi - lo) * 1e-9).sort((a, b) => a[0] - b[0]);
     for (const p of over) {
       const last = spikes[spikes.length - 1];
       if (!last || p[0] - last.end > 12) spikes.push({end: p[0], peak: p});
       else { last.end = p[0]; if (dir * p[1] > dir * last.peak[1]) last.peak = p; }
     }
-    let labelEnd = -Infinity;
-    for (const {peak: [x, v, color]} of spikes) {
-      const y = Y(edge), text = val(v), w = text.length * 7 + 8, left = x + w > W - Rt;
+    let labelEnd = L;
+    spikes.forEach(({peak: [x, v, color, sg]}, i) => {
+      const y = Y(edge), text = val(v, sg), w = text.length * 7 + 8, prev = spikes[i - 1]?.peak[0] ?? -Infinity, next = spikes[i + 1]?.peak[0] ?? Infinity;
       add("path", {d: `M${x},${y}l-5,${dir * 8}h10z`, fill: cssVar(color)});
-      if ((left ? x - w : x) < labelEnd) continue;  // no room; the tooltip still has it
+      const right = x >= labelEnd && x + w <= Math.min(W - Rt, next - 6), left = !right && x - w >= Math.max(L, prev + 6, labelEnd);
+      if (!right && !left) return;
       add("text", {x: x + (left ? -8 : 8), y: y + (dir > 0 ? 10 : -2), "text-anchor": left ? "end" : "start", class: "axis spike"}, text);
       labelEnd = left ? x : x + w;
-    }
+    });
   }
   const cross = add("line", {y1: T, y2: H - B, stroke: cssVar("--muted"), "stroke-width": 1, visibility: "hidden"});
   const tip = el("div", {class: "tip"});
   box.replaceChildren(svg, tip);
-  svg.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
-  svg.addEventListener("pointermove", ev => {
-    const x = ev.offsetX; if (x < L) return;
-    const t = x0 + (x - L) / (W - L - Rt) * span, lines = [], near = events.filter(e => Math.abs(X(e[0]) - x) <= 5);
-    for (const s of series) {
+  const hide = () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; box._pin = null; };
+  const show = x => {
+    if (x < L) return;
+    const t = x0 + (Math.min(x, W - Rt) - L) / (W - L - Rt) * span, lines = [], near = worstLast(events.filter(e => Math.abs(X(e[0]) - x) <= 5), eventColor).reverse();
+    for (const s of series) {  // a held series gives the sample in force at the pointer, any other the nearest one
+      const held = s.step || s.hold;
       let best = null;
-      for (const p of s.pts) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
-      if (best && Math.abs(best[0] - t) <= s.gap / 2) lines.push([s, best]);
+      for (const p of s.pts) if (held ? p[0] <= t && (!best || p[0] > best[0]) : !best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+      if (best && (held ? t - best[0] <= s.gap : Math.abs(best[0] - t) <= s.gap / 2)) lines.push([s, best]);
     }
-    if (!lines.length && !near.length) { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; return; }
-    const at = lines.length ? lines[0][1][0] : near[0][0], tx = X(at);
+    if (!lines.length && !near.length) return hide();
+    // The crosshair snaps to the sample that is read; with held series, which each have their own, it stays under the pointer.
+    const at = !lines.length ? near[0][0] : lines.some(([s]) => s.step || s.hold) ? t : lines[0][1][0], tx = X(at);
     cross.setAttribute("x1", tx); cross.setAttribute("x2", tx); cross.setAttribute("visibility", "visible");
-    tip.replaceChildren(el("div", {class: "t"}, new Date(at * 1000).toLocaleString(undefined, {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", ...(span <= 3600 ? {second: "2-digit"} : {}), hourCycle: "h23"})),
-      ...lines.map(([s, p]) => el("div", {}, el("span", {class: "key", style: `background:${cssVar(s.color)}`}), el("b", {}, fmtVal(p[1], unit, s.signed ?? signed)), " ", s.name,
-        s.band && p[2] != null ? el("span", {class: "t"}, ` (${val(p[2])} … ${val(p[3])})`) : "")),
-      ...near.map(e => el("div", {}, el("span", {class: "key dash", style: `color:${cssVar(EVENTS[e[1]]?.[1] ?? "--muted")}`}), eventText(e))));
+    if (lines.length > 3) lines.sort((a, b) => b[1][1] - a[1][1]);  // from the top down, as the lines run there
+    tip.replaceChildren(el("div", {class: "t"}, when(at, {...MD, ...(span <= 3600 ? HMS : HM), timeZoneName: "short"})),
+      ...lines.map(([s, p]) => el("div", {}, keyMark(s.color), el("b", {}, val(p[1], s.signed ?? signed)), " ", s.name,
+        s.band && p[2] != null ? el("span", {class: "t"}, ` (${val(p[2])} … ${val(p[3])})`) : "", p.from ? el("span", {class: "t"}, ` read ${when(p.from, HM)}`) : "")),
+      ...near.slice(0, 3).map(e => el("div", {}, keyMark(eventColor(e), true), eventText(e))),
+      near.length > 3 ? el("div", {class: "t"}, `and ${near.length - 3} more events`) : "");
     tip.style.display = "block";
-    const w = tip.offsetWidth;
-    tip.style.left = Math.min(Math.max(0, tx + 12 + w > W ? tx - w - 12 : tx + 12), W - w) + "px";
-  });
+    place(box, svg, tip, tx, W, H);
+    box._pin = at; box._x = tx;
+  };
+  const stops = [...new Set(series.flatMap(s => s.pts.map(p => p[0])).filter(t => t >= x0 && t <= x1))].sort((a, b) => a - b).map(X);
+  readout(box, svg, show, hide, stops);
+  box.setAttribute("aria-label", `${chartName(box)}. ` + series.filter(s => s.pts.length).map(s => {
+    const v = s.pts.map(p => p[1]), sg = s.signed ?? signed;
+    return `${s.name}: latest ${val(v[v.length - 1], sg)}, lowest ${val(Math.min(...v), sg)}, highest ${val(Math.max(...v), sg)}`;
+  }).join(". ") + ". The left and right arrow keys read the values.");
+  if (box._pin != null && box._pin >= x0 && box._pin <= x1) show(X(box._pin)); else box._pin = null;  // a redraw keeps an open readout
 }
-function sup(n) { return String(n).replace("-", "⁻").replace(/\d/g, d => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d]); }
-function sci(v) { const e = Math.floor(Math.log10(v)); return (v / 10 ** e).toFixed(1) + "×10" + sup(e); }
+// A number as mantissa × a power of ten, for a readout: nodes, with the exponent as real raised text.
+function sci(v) { const [mant, e] = v.toExponential(1).split("e"); return [mant + "×10", el("sup", {}, String(+e).replace("-", "−"))]; }
 function tauLabel(t) { return t < 3600 ? Math.round(t / 60) + " min" : t < 86400 ? +(t / 3600).toFixed(1) + " h" : +(t / 86400).toFixed(1) + " d"; }
 function loglog(box, series) {
-  const all = series.flatMap(s => s.pts).filter(p => p[1] > 0);
-  const data = series.filter(s => !s.dash).flatMap(s => s.pts).filter(p => p[1] > 0);
-  if (!data.length) { box.replaceChildren(el("div", {class: "empty"}, "Needs a few hours of locked data")); return; }
-  const W = Math.max(260, box.clientWidth), H = box.clientHeight, L = 58, Rt = 6, T = 6, B = 20, lg = Math.log10;
+  const data = series.filter(s => !s.dash).flatMap(s => s.pts).filter(p => p[1] > 0), H = box.clientHeight;
+  box.chart = null;
+  if (!data.length) {
+    box._pin = null;
+    box.replaceChildren(el("div", {class: "empty"}, "Needs a few hours of locked data"));
+    box.setAttribute("aria-label", chartName(box) + ": needs a few hours of locked data.");
+    return;
+  }
+  if (!H) return;
+  const W = Math.max(260, box.clientWidth), L = 58, Rt = 6, T = 6, B = 20, lg = Math.log10;
   const x0 = lg(60), x1 = Math.max(lg(86400), lg(Math.max(...data.map(p => p[0]))));
-  let y0 = Math.floor(lg(Math.min(...all.map(p => p[1])))), y1 = Math.ceil(lg(Math.max(...all.map(p => p[1]))));
-  if (y1 - y0 < 2) y0 = y1 - 2;
+  // The measured curves set the range; the estimated floor, which keeps falling, gets one decade under them.
+  const y0 = Math.floor(lg(Math.min(...data.map(p => p[1])))) - 1, y1 = Math.max(y0 + 2, Math.ceil(lg(Math.max(...data.map(p => p[1])))));
   const X = t => L + (lg(t) - x0) / (x1 - x0) * (W - L - Rt), Y = v => T + (y1 - lg(v)) / (y1 - y0) * (H - T - B);
   const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
-  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("aria-hidden", "true");
   const add = (tag, a, text) => { const n = document.createElementNS(ns, tag); for (const k in a) n.setAttribute(k, a[k]); if (text != null) n.textContent = text; svg.append(n); return n; };
-  for (let e = y0; e <= y1; e++) {
+  for (let e = y0; e <= y1; e++) {  // the exponent as raised text in the axis's own font: a Unicode superscript is a blob at this size
     add("line", {x1: L, x2: W - Rt, y1: Y(10 ** e), y2: Y(10 ** e), stroke: cssVar("--line"), "stroke-width": 1});
-    add("text", {x: L - 6, y: Y(10 ** e) + 4, "text-anchor": "end", class: "axis sup"}, "10" + sup(e));
+    const raised = document.createElementNS(ns, "tspan");
+    raised.setAttribute("dy", -4); raised.setAttribute("font-size", 9); raised.textContent = String(e).replace("-", "−");
+    add("text", {x: L - 6, y: Y(10 ** e) + 4, "text-anchor": "end", class: "axis"}, "10").append(raised);
   }
-  for (let e = Math.ceil(x0); e <= Math.floor(x1); e++)
-    add("text", {x: X(10 ** e), y: H - 4, "text-anchor": e === Math.floor(x1) ? "end" : "middle", class: "axis sup"}, "10" + sup(e) + " s");
+  for (const t of [60, 600, 3600, 21600, 86400, 604800].filter(t => lg(t) <= x1 + 1e-9)) {
+    const x = X(t), text = tauLabel(t), half = text.length * 3.4;
+    add("line", {x1: x, x2: x, y1: T, y2: H - B, stroke: cssVar("--line"), "stroke-width": 1});
+    add("text", {x: Math.max(L + half, Math.min(x, W - Rt - half)), y: H - 4, "text-anchor": "middle", class: "axis"}, text);
+  }
+  const clip = add("clipPath", {id: box.id + "-clip"}), area = document.createElementNS(ns, "rect");
+  for (const [k, v] of Object.entries({x: L, y: T - 1, width: W - L, height: H - T - B + 2})) area.setAttribute(k, v);
+  clip.append(area);
   for (const s of series) {
     const color = cssVar(s.color), pts = s.pts.filter(p => p[1] > 0);
-    add("path", {d: pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(""), fill: "none",
+    add("path", {d: pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(""), fill: "none", "clip-path": `url(#${box.id}-clip)`,
                  stroke: color, "stroke-width": s.dash ? 1.5 : 2, "stroke-dasharray": s.dash ? "4 4" : "none", "stroke-linejoin": "round"});
     if (!s.dash) for (const p of pts) add("circle", {cx: X(p[0]), cy: Y(p[1]), r: 3, fill: color});
   }
   const cross = add("line", {y1: T, y2: H - B, stroke: cssVar("--muted"), "stroke-width": 1, visibility: "hidden"});
   const tip = el("div", {class: "tip"});
   box.replaceChildren(svg, tip);
-  const taus = [...new Set(all.map(p => p[0]))].sort((a, b) => a - b);
-  svg.addEventListener("pointerleave", () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; });
-  svg.addEventListener("pointermove", ev => {
-    if (ev.offsetX < L) return;
-    const tau = taus.reduce((a, b) => Math.abs(X(b) - ev.offsetX) < Math.abs(X(a) - ev.offsetX) ? b : a), tx = X(tau);
+  const taus = [...new Set(data.map(p => p[0]))].sort((a, b) => a - b);
+  const hide = () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; box._pin = null; };
+  const show = x => {
+    if (x < L) return;
+    const tau = taus.reduce((a, b) => Math.abs(X(b) - x) < Math.abs(X(a) - x) ? b : a), tx = X(tau);
     cross.setAttribute("x1", tx); cross.setAttribute("x2", tx); cross.setAttribute("visibility", "visible");
     tip.replaceChildren(el("div", {class: "t"}, `τ = ${tau} s (${tauLabel(tau)})`),
-      ...series.map(s => [s, s.pts.find(p => p[0] === tau)]).filter(([, p]) => p).map(([s, p]) =>
-        el("div", {}, el("span", {class: "key", style: `background:${cssVar(s.color)}`}), el("b", {class: "sup"}, sci(p[1])), " ", s.name)));
+      ...series.map(s => [s, s.pts.find(p => p[0] === tau)]).filter(([, p]) => p).map(([s, p]) => el("div", {}, keyMark(s.color, s.dash), el("b", {}, ...sci(p[1])), " ", s.name)));
     tip.style.display = "block";
-    const w = tip.offsetWidth;
-    tip.style.left = Math.min(Math.max(0, tx + 12 + w > W ? tx - w - 12 : tx + 12), W - w) + "px";
-  });
+    place(box, svg, tip, tx, W, H);
+    box._pin = tau; box._x = tx;
+  };
+  readout(box, svg, show, hide, taus.map(X));
+  box.setAttribute("aria-label", `${chartName(box)}. ` + series.filter(s => !s.dash && s.pts.length).map(s =>
+    `${s.name}: ${s.pts[0][1].toExponential(1)} at ${tauLabel(s.pts[0][0])}, ${s.pts[s.pts.length - 1][1].toExponential(1)} at ${tauLabel(s.pts[s.pts.length - 1][0])}`).join(". ") + ". The left and right arrow keys read the values.");
+  if (taus.includes(box._pin)) show(X(box._pin)); else box._pin = null;
 }
 let adevKey = "";
 function renderAdev(force) {
-  const a = status?.adev ?? {}, sd = status?.stats?.["24h"]?.phc?.sd, key = JSON.stringify([a, sd]);
-  if (!force && key === adevKey) return;  // re-render only on new data, so an open tooltip survives polling
+  const a = status?.adev ?? {}, sd = status?.stats?.["24h"]?.phc?.sd, key = JSON.stringify([a, sd && +sd.toPrecision(2)]);
+  if (!force && key === adevKey) return;  // re-render only on new data: the noise floor moves with σ, but not by its last digits
   adevKey = key;
-  const NAMES = {phc: ["NIC oscillator (PHC)", "--s1"], sys: ["Pi oscillator (system clock)", "--s2"]};
+  const NAMES = {phc: ["PHC (NIC oscillator)", "--s1"], sys: ["System clock (Pi oscillator)", "--s2"]};
   const series = Object.entries(NAMES).filter(([k]) => a[k]?.length).map(([k, [name, color]]) => ({name, color, pts: a[k]}));
-  if (series.length && sd) series.push({name: "GPS PPS noise floor (est.)", color: "--muted", dash: true,
+  if (series.length && sd) series.push({name: "PPS noise floor (est.)", color: "--muted", dash: true,
     pts: series[0].pts.map(([tau]) => [tau, Math.sqrt(3) * sd / tau])});  // white phase noise: √3·σ/τ
-  loglog($("plot-adev"), series);
+  draw("plot-adev", box => loglog(box, series));
   legend("legend-adev", series);
 }
-function legend(id, series) {
-  $(id).replaceChildren(...series.map(s => el("span", {}, el("span", {class: "key", style: `background:${cssVar(s.color)}`}), s.name)));
+// Draw one chart. A failure is that chart's alone: it says so, and the rest of the page goes on.
+function draw(id, fn) {
+  const box = $(id);
+  try { fn(box); } catch (e) { console.error(id, e); box.replaceChildren(el("div", {class: "empty"}, "Chart failed to draw")); }
+}
+// The key beside a chart's title. With more than three series each entry is a button that singles its series
+// out, since eight lines cannot all be told apart by color; pressing it again brings the others back.
+function legend(id, series, pick = series.length > 3) {
+  $(id).replaceChildren(...series.map(s => el(pick ? "button" : "span", pick ? {type: "button", class: "leg", "data-s": s.name} : {}, keyMark(s.color, s.dash), s.name)));
+  if (pick) isolate($(id).closest(".chart, .tile"));
+}
+// Fade every series of a chart but one. The choice is kept on the chart by name, so it survives a redraw and a
+// server that comes or goes; look: only for as long as the pointer is on the entry.
+function isolate(chart, name, look) {
+  const keys = [...chart.querySelectorAll(".legend [data-s]")];
+  if (name !== undefined && !look) chart.dataset.solo = chart.dataset.solo === name ? "" : name;
+  if (!keys.some(k => k.dataset.s === chart.dataset.solo)) chart.dataset.solo = "";
+  const shown = look ? name : chart.dataset.solo;
+  for (const n of chart.querySelectorAll(".plot [data-s]")) n.classList.toggle("dim", !!shown && n.dataset.s !== shown);
+  for (const k of keys) k.setAttribute("aria-pressed", k.dataset.s === chart.dataset.solo);
+}
+document.addEventListener("click", e => { const k = e.target.closest?.(".leg"); if (k) isolate(k.closest(".chart, .tile"), k.dataset.s); });
+for (const [type, look] of [["pointerover", true], ["pointerout", false]]) document.addEventListener(type, e => {
+  const k = e.pointerType === "mouse" && e.target.closest?.(".leg");
+  if (k) isolate(k.closest(".chart, .tile"), look ? k.dataset.s : undefined, look);
+});
+// A series that keeps its last value until the next reading (a server asked every quarter of an hour, an offset
+// broadcast every few hours). Its first point may be the last reading from before the chart: that one moves to
+// the left edge, so nothing is drawn or scaled outside the plot. And its last value runs on to now, while it is
+// still in force. Such a point remembers when it was really read (from), for the readout.
+function carried(pts, h, gap) {
+  if (pts.length && pts[0][0] < h.since) {
+    const [a, b] = pts;
+    pts = b && b[0] - a[0] <= gap || h.since - a[0] <= gap ? [Object.assign([h.since, a[1]], {from: a[0]}), ...pts.slice(1)] : pts.slice(1);
+  }
+  const last = pts[pts.length - 1], read = last?.from ?? last?.[0];
+  return last && last[0] < h.now && h.now - read <= gap ? [...pts, Object.assign([h.now, last[1]], {from: read})] : pts;
 }
 function renderHistory() {
   if (!history) return;
-  const h = history, step = h.step;
-  const servo = Object.entries(SERVO).filter(([k]) => h.servo[k]).map(([k, [name, color]]) => ({name, color, pts: h.servo[k], band: true, gap: Math.max(step * 1.5, 90)}));  // rows may be a minute apart
-  plot($("plot-servo"), servo, h.since, h.now, {events: h.events});
+  const h = history, step = h.step, wide = Math.max(step * 1.5, 90);  // rows may be a minute apart
+  const servo = Object.entries(SERVO).filter(([k]) => h.servo[k]).map(([k, [name, color]]) => ({name, color, pts: h.servo[k], band: true, gap: wide}));
+  draw("plot-servo", box => plot(box, servo, h.since, h.now, {events: h.events}));
   legend("legend-servo", servo.length > 1 ? servo : []);
-  const falsetickers = new Set((status?.peers ?? []).filter(p => p.state === "x").map(p => p.name));
-  const peers = Object.entries(h.peers).filter(([name, pts]) => pts.length && !falsetickers.has(name)).map(([name, pts]) => ({name, color: slotFor(name), pts, gap: Math.max(step * 4, 2400)}));
-  plot($("plot-peers"), peers, h.since, h.now, {events: h.events});
+  const falsetickers = new Set((status?.peers ?? []).filter(p => p.state === "x").map(p => p.name)), ask = Math.max(step * 4, 2400);
+  const peers = Object.entries(h.peers).filter(([name]) => !falsetickers.has(name)).map(([name, pts]) => ({name, color: slotFor(name), pts: carried(pts, h, ask), gap: ask, hold: true}));
+  draw("plot-peers", box => plot(box, peers, h.since, h.now, {events: h.events}));
   legend("legend-peers", peers);
-  const galmon = GALMON.filter(([, , k]) => k !== "bds_utc" && h.galmon?.[k]?.length).map(([name, c, k]) => ({name, color: GNSS_COLOR[c], pts: h.galmon[k], gap: Math.max(step * 1.5, 2700), step: true}));  // broadcast values hold until the next upload
-  plot($("plot-galmon"), galmon, h.since, h.now);
+  const cast = Math.max(step * 1.5, 2700);  // broadcast values hold until the next upload
+  const galmon = GALMON.filter(([, , k]) => k !== "bds_utc" && h.galmon?.[k]?.length).map(([name, c, k]) => ({name, color: GNSS_COLOR[c], pts: carried(h.galmon[k], h, cast), gap: cast, step: true}));
+  draw("plot-galmon", box => plot(box, galmon, h.since, h.now));
   legend("legend-galmon", galmon);
+  const freq = [{name: "PHC", color: "--s1", pts: h.freq?.phc ?? [], gap: wide}];
+  draw("plot-freq", box => plot(box, freq, h.since, h.now, {kind: "auto", unit: "ppb", signed: true, left: 72, events: h.events}));
   if (h.detail) renderDetailHistory(h);
 }
 
 // --- detail sections: chrony's own view, NTP load, events ---
 function buildCharts() {
-  for (const [group, charts] of Object.entries(CHARTS)) {
-    const grid = el("div", {class: "grid2"});
-    for (const c of charts) {
-      const node = el("div", {class: "chart"},
-        el("div", {class: "head"}, el("h3", {id: c.id}, c.help ? tip(c.title, c.help) : c.title), el("div", {class: "legend", id: "legend-" + c.id})),
-        c.sub ? el("div", {class: "muted small"}, c.sub) : "", el("div", {class: "plot", id: "plot-" + c.id}));
-      (c.wide ? $("charts-" + group) : grid).append(node);
-    }
-    $("charts-" + group).append(grid);
-  }
+  const charts = CHARTS.chrony, odd = charts.filter(c => !c.wide).length % 2;  // in two columns the last chart would sit alone
+  charts.forEach((c, i) => $("charts-chrony").append(el("div", {class: "chart" + (c.wide ? " span" : "") + (odd && i === charts.length - 1 ? " fill" : "")},
+    el("div", {class: "head"}, el("h3", {id: c.id}, c.help ? tip(c.title, c.help) : c.title), el("div", {class: "legend", id: "legend-" + c.id})),
+    ...(c.sub ? [el("div", {class: "muted small"}, c.sub)] : []), el("div", {class: "plot", id: "plot-" + c.id, role: "img", tabindex: 0}))));
+  // An NTP card is a tile whose label is the heading of the chart under it; renderDetail() fills in the value and sub line.
+  for (const c of CHARTS.ntp) $("cards-ntp").append(el("div", {class: "tile"},
+    el("div", {class: "head"}, el("h3", {class: "label", id: c.id}, tip(c.title, c.help)), el("div", {class: "legend", id: "legend-" + c.id})),
+    el("div", {class: "value", id: "value-" + c.id}, "—"), el("div", {class: "sub muted", id: "sub-" + c.id}, "\u00a0"),
+    el("div", {class: "plot", id: "plot-" + c.id, role: "img", tabindex: 0})));
 }
 function renderDetail(s) {
-  const d = s.detail;
+  const d = s.detail, was = $("detail").hidden;
   $("detail").hidden = !d;
+  for (const a of document.querySelectorAll(".links [data-detail]")) a.hidden = !d;
   if (!d) return;
+  if (was) renderHistory();  // charts cannot be drawn in a hidden section: now they have a size
   const t = d.track ?? {}, n = d.ntp, net = d.net ?? {}, ppm = (v, signed) => fmtVal(v, "ppm", signed);
-  $("tiles-chrony").replaceChildren(
-    tile("System time", si(t.sys == null ? null : -t.sys, true), "RMS offset " + si(t.rms), HELP.sysTime, HELP.rms),
-    tile("Last offset", si(t.last, true), t.interval != null ? `updated every ${fmtNum(t.interval)} s` : "\u00a0", HELP.lastOff, t.interval != null && HELP.interval),
+  sync($("tiles-chrony"), [
+    tile("System time", si(t.sys == null ? null : -t.sys, true, true), "RMS offset " + si(t.rms, false, true), HELP.sysTime, HELP.rms),
+    tile("Last offset", si(t.last, true, true), t.interval != null ? `updated every ${fmtNum(t.interval)} s` : "\u00a0", HELP.lastOff, t.interval != null && HELP.interval),
     tile("Frequency", ppm(t.freq, true), "residual " + ppm(t.resid, true), HELP.chronyFreq, HELP.resid),
     tile("Skew", ppm(t.skew), "frequency uncertainty", HELP.skew),
-    tile("Reference", t.ref ?? (d.track ? "None" : "—"), t.ref ? `reach ${t.reach} · ${t.combined} combined` : d.track ? "coasting on the Pi's crystal" : "chrony not responding", HELP.reference, t.ref && HELP.combined),
-    tile("Estimated error", si(t.err), "bound on the reference", HELP.estErr),
-    tile("Root dispersion", si(t.rdisp), "root delay " + si(t.rdelay), HELP.rdisp, HELP.rdelay),
-    tile("NMEA offset", si(t.nmea, true), t.nmea != null ? "σ " + si(t.nmea_sd) : "no NMEA source", HELP.nmea, t.nmea != null && HELP.peerSd));
-  $("tiles-ntp").replaceChildren(
-    tile("Requests", fmtVal(n?.req, "/s"), n ? "dropped " + fmtVal(n.drop, "/s") : "stats helper not running", HELP.req, n ? HELP.drop : HELP.helper),
-    tile("Active clients", n ? String(n.active) : "—", n ? `${n.clients} seen since chrony started` : "\u00a0", HELP.active, n && HELP.seen),
-    tile("Network in", fmtVal(net.rx, "B/s"), "5 min average", HELP.netIn),
-    tile("Network out", fmtVal(net.tx, "B/s"), "5 min average", HELP.netOut));
+    tile("Reference", t.ref ?? (d.track ? "None" : "—"), t.ref ? `reach ${t.reach}${missed(t.reach) ? ", a reading missed" : ""} · ${t.combined} combined` : d.track ? "coasting on the Pi's crystal" : "chrony not responding",
+         HELP.reference, t.ref && HELP.combined, {state: !t.ref ? "bad" : missed(t.reach) ? "warn" : ""}),
+    tile("Estimated error", si(t.err, false, true), t.ref ? `± on the last ${t.ref} reading` : "no source selected", HELP.estErr),
+    tile("Root dispersion", si(t.rdisp), "root delay " + si(t.rdelay, false, true), HELP.rdisp, HELP.rdelay),
+    tile("NMEA offset", si(t.nmea, true), t.nmea != null ? "smoothed · σ " + si(t.nmea_sd) : "no NMEA source", HELP.nmea, t.nmea != null && HELP.peerSd)]);
+  setText("chrony-loop", s.servo.sys?.via === "chrony" ? "These are chrony's own readings of the loop shown as “System clock vs PHC” at the top. " : "");
+  const card = (id, value, sub, help, state) => {
+    setText("value-" + id, value); sync($("sub-" + id), [help ? tip(sub, help) : sub]);
+    $("value-" + id).parentNode.className = "tile" + (state ? " " + state : "");
+  };
+  card("ntp-requests", fmtVal(n?.req, "/s"), n ? "5 min average · dropped " + fmtVal(n.drop, "/s") : "stats helper not running", n ? HELP.drop : HELP.helper, n?.drop > 0 ? "warn" : "");
+  card("ntp-clients", n ? String(n.active) : "—", n ? `${n.clients} since chrony started` : "\u00a0", n && HELP.seen);
+  card("network-in", fmtVal(net.rx, "B/s"), "5 min average");
+  card("network-out", fmtVal(net.tx, "B/s"), "5 min average");
 }
-function eventText([, kind, detail]) { return (EVENTS[kind]?.[0] ?? kind) + (detail ? ": " + detail : ""); }
-function renderEvents(events) {
-  const when = {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"};
-  const rows = [row(["When", "Event", "Detail"], true)];
-  for (const e of events)
-    rows.push(row([el("td", {class: "num"}, new Date(e[0] * 1000).toLocaleString(undefined, when)),
-                   el("td", {}, el("span", {class: "key dash", style: `color:var(${EVENTS[e[1]]?.[1] ?? "--muted"})`}), EVENTS[e[1]]?.[0] ?? e[1]), e[2]]));
-  if (!events.length) rows.push(row([el("td", {colspan: 3, class: "muted"}, "Nothing recorded in this range")]));
-  $("events-table").replaceChildren(...rows);
+
+// --- events: status changes folded into incidents, then a list and a timeline of what happened ---
+let eventsOpen = false, hideTimeline = () => {};  // the whole list is shown, not only the latest dozen; puts the timeline's tooltip away
+// A time of day, with its date when that is another day than ref's.
+function clockAt(t, ref) { return when(t, when(t, MD) === when(ref, MD) ? HMS : {...MD, ...HMS}); }
+// dur() for an outage: under ten minutes the seconds stay, as in "3m 30s".
+function took(s) { const sec = Math.floor(s % 60); return s >= 60 && s < 600 && sec ? `${Math.floor(s / 60)}m ${sec}s` : dur(s); }
+// A copy of list with the most serious last, so that it is drawn on top where marks pile up. color(x) gives an item's color.
+function worstLast(list, color) { const rank = x => SEVERITY.indexOf(color(x)); return list.slice().sort((a, b) => rank(a) - rank(b)); }
+// worstLast() without the marks closer than gap px to a worse one, so that a burst of events stays a row of marks
+// and does not become a solid block. at(x) gives an item's position in px.
+function spaced(list, color, at, gap = 4) {
+  const kept = [];
+  for (const x of worstLast(list, color).reverse()) if (kept.every(k => Math.abs(at(k) - at(x)) >= gap)) kept.push(x);
+  return kept.reverse();
 }
+function eventColor([, kind, detail]) {
+  if (kind === "status") return GOOD[detail] ? "--ok" : detail === "NTP service down" ? "--bad" : "--warn-line";
+  return kind === "source" && detail === "none selectable" ? "--warn-line" : EVENTS[kind]?.[1] ?? "--muted";
+}
+function eventText([, kind, detail]) {
+  const d = detail ?? "", step = parseFloat(d);
+  if (kind === "status") return GOOD[d] ?? INCIDENT[d] ?? d;
+  if (kind === "clock step") return "Clock stepped" + (d && " by " + (isFinite(step) ? si(step, true) : d));
+  if (kind === "source") return d === "none selectable" ? "No selectable source" : d.includes(" to ") ? "Source changed from " + d : d ? "Source selected: " + d : "Source changed";
+  return (EVENTS[kind]?.[0] ?? kind) + (d && ": " + d);
+}
+// The events as the list and the timeline show them, newest first. Status changes are folded into incidents: a
+// problem status opens one and the next status event closes it. A good status with nothing open is a recovery
+// from a problem that began before the range. An incident still open at the end is ongoing while the live
+// status is not ok. Otherwise its end was never recorded (the service was restarted meanwhile) and none is made
+// up; the same goes for a status that is logged twice in a row, as only changes are logged.
+function foldEvents(events, now) {
+  const out = [];
+  let open = null;
+  for (const e of events.slice().reverse()) {
+    const [t, kind, detail] = e, item = {t, kind, detail, color: eventColor(e), text: eventText(e), lane: EVENTS[kind]?.[2] ?? LANES.length};
+    if (kind === "status") {
+      const ended = open;
+      if (open) { if (open.detail !== detail) open.end = t; open = null; }
+      if (!GOOD[detail]) open = Object.assign(item, {kind: "incident", lane: 0});
+      else if (ended) continue;
+      else Object.assign(item, {kind: "recovery", lane: 0});
+    }
+    out.push(item);
+  }
+  if (open && status?.status !== "ok") Object.assign(open, {end: now, ongoing: true});
+  for (const i of out) if (i.kind === "incident" && i.end != null) i.text += ` for ${took(i.end - i.t)}${i.ongoing ? " so far" : ""}`;
+  return out.reverse();
+}
+// The range in one line, by kind: "3 incidents, 7m 10s in total · 4 chrony restarts · 2 reboots".
+function eventSummary(items) {
+  const count = kind => items.filter(i => i.kind === kind).length, say = (n, word) => n ? `${n} ${n === 1 ? word : word.replace(/y$/, "ie") + "s"}` : "";
+  const inc = items.filter(i => i.kind === "incident"), timed = inc.filter(i => i.end != null), total = timed.reduce((sum, i) => sum + i.end - i.t, 0);
+  return [say(inc.length, "incident") + (timed.length ? `, ${took(total)}${inc.some(i => i.ongoing) ? " so far" : timed.length < inc.length ? " or more" : inc.length > 1 ? " in total" : ""}` : ""),
+    say(count("recovery"), "recovery"), ...Object.entries(EVENTS).map(([kind, [, , , word]]) => say(count(kind), word)),
+    say(items.filter(i => i.lane === LANES.length).length, "other event")].filter(Boolean).join(" · ");
+}
+// The mark of the timeline, small, for the list and the tooltip: a bar for an incident and a tick for a moment.
+function eventMark(i) { return el("span", {class: "ev-mark" + (i.kind === "incident" ? " bar" : ""), style: `background:var(${i.color})`}); }
+function renderEvents(h) {
+  const items = foldEvents(h.events ?? [], h.now), rows = [], more = $("events-more");
+  const parts = items.length ? eventSummary(items).split(" · ") : ["Nothing recorded in this range"];
+  $("events-summary").replaceChildren(...parts.flatMap((p, k) => [el("span", {}, p + (k < parts.length - 1 ? " ·" : "")), " "]));  // a line never starts with the dot
+  $("events-summary").className = items.length ? "" : "muted";
+  let day;
+  for (const i of eventsOpen ? items : items.slice(0, 12)) {
+    const d = when(i.t, {weekday: "short", ...MD}), note = i.kind !== "incident" || i.ongoing ? "" : i.end == null ? "end not recorded" : "until " + clockAt(i.end, i.t);
+    if (d !== day) rows.push(el("li", {class: "ev-day"}, (day = d) + " · " + zoneName(i.t)));
+    rows.push(el("li", {}, el("time", {class: "num", datetime: new Date(i.t * 1000).toISOString()}, when(i.t, HMS)), eventMark(i),
+      el("span", {}, i.text, note && el("span", {class: "muted"}, "\u00a0· " + note.replaceAll(" ", "\u00a0")))));  // the note wraps as a whole
+  }
+  $("events-list").replaceChildren(...rows);
+  more.hidden = items.length <= 12;
+  more.textContent = eventsOpen ? "Show fewer" : `Show all ${items.length}`;
+  more.setAttribute("aria-expanded", eventsOpen);
+  $("events-capped").hidden = (h.events ?? []).length < 200;  // the most the server sends
+  timeline($("plot-events"), items, h.since, h.now);
+  legend("legend-events", [["--bad", "NTP down or reboot"], ["--warn-line", "Warning"], ["--s7", "Source change"], ["--ok", "Recovered"], ["--muted", "Other"]]
+    .filter(([color]) => items.some(i => i.color === color)).map(([color, name]) => ({color, name})), false);
+}
+// The events on the charts' time axis, a lane per kind: an incident is a bar as long as it lasted, anything else a tick.
+function timeline(box, items, x0, x1) {
+  if (!items.length) { box.replaceChildren(el("div", {class: "empty"}, "No events in this range")); return; }
+  const W = Math.max(260, box.clientWidth), H = box.clientHeight, L = 84, Rt = 6, T = 6, B = 20, span = x1 - x0;
+  const lanes = items.some(i => i.lane === LANES.length) ? [...LANES, "Other"] : LANES, lh = (H - T - B) / lanes.length;
+  const X = t => L + (t - x0) / span * (W - L - Rt), Y = lane => T + lh * (lane + .5);
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("role", "img"); svg.setAttribute("aria-label", "Timeline: " + eventSummary(items));
+  const add = (tag, a, text) => { const n = document.createElementNS(ns, tag); for (const k in a) n.setAttribute(k, a[k]); if (text != null) n.textContent = text; svg.append(n); return n; };
+  lanes.forEach((name, i) => {
+    add("line", {x1: L, x2: W - Rt, y1: Y(i), y2: Y(i), stroke: cssVar("--line"), "stroke-width": 1});
+    add("text", {x: L - 6, y: Y(i) + 4, "text-anchor": "end", class: "axis"}, name);
+  });
+  xAxis(add, X, x0, x1, W, H, L, Rt, T, B);
+  // Each mark from a to b. An incident is at least 3 px wide, like a tick, and an ongoing one runs to the right edge.
+  const marks = items.map(i => { const x = Math.round(X(i.t)), bar = i.kind === "incident";
+    return {i, bar, a: x - 1, b: bar ? Math.max(x + 2, Math.round(X(Math.min(i.end ?? i.t, x1)))) : x + 2}; });
+  // Ticks that touch would look like a bar: in each lane spaced() leaves the worst of those, and the tooltip lists them all.
+  const color = m => m.i.color, ticks = lanes.flatMap((_, k) => spaced(marks.filter(m => !m.bar && m.i.lane === k), color, m => m.a));
+  for (const m of [...ticks, ...worstLast(marks.filter(m => m.bar), color)]) add("rect", {x: m.a, y: Y(m.i.lane) - (m.bar ? 7 : 6), width: m.b - m.a, height: m.bar ? 14 : 12, rx: m.bar ? 2 : 1, fill: cssVar(m.i.color)});
+  const cross = add("line", {y1: T, y2: H - B, stroke: cssVar("--muted"), "stroke-width": 1, visibility: "hidden"});
+  const tip = el("div", {class: "tip"});
+  box.replaceChildren(svg, tip);
+  const hide = hideTimeline = () => { cross.setAttribute("visibility", "hidden"); tip.style.display = "none"; };
+  svg.addEventListener("pointerleave", ev => ev.pointerType === "touch" || hide());  // after a tap the tooltip stays up
+  for (const type of ["pointermove", "click"]) svg.addEventListener(type, ev => {  // click: a tap on a phone
+    if (ev.type === "pointermove" && ev.pointerType === "touch") return;  // a finger on its way past
+    const x = ev.clientX - svg.getBoundingClientRect().left, off = m => Math.max(m.a - x, x - m.b, 0);
+    const hits = marks.filter(m => off(m) <= 5).sort((p, q) => off(p) - off(q));  // the nearest first
+    if (!hits.length) return hide();
+    const near = hits[0], tx = near.bar ? Math.min(Math.max(x, near.a), near.b) : near.a + 1.5;
+    const at = near.bar ? Math.min(Math.max(x0 + (x - L) / (W - L - Rt) * span, near.i.t), near.i.end ?? near.i.t) : near.i.t;
+    cross.setAttribute("x1", tx); cross.setAttribute("x2", tx); cross.setAttribute("visibility", "visible");
+    tip.replaceChildren(el("div", {class: "t"}, when(at, {...MD, ...(span <= 3600 ? HMS : HM), timeZoneName: "short"})),
+      ...hits.slice(0, 6).sort((p, q) => p.i.t - q.i.t).map(({i}) => el("div", {}, eventMark(i), i.text, el("span", {class: "t"}, " " + (i.kind !== "incident" ? clockAt(i.t, at)
+        : i.ongoing ? "since " + clockAt(i.t, at) : i.end == null ? clockAt(i.t, at) + ", end not recorded" : `${clockAt(i.t, at)} – ${clockAt(i.end, i.t)}`)))),
+      hits.length > 6 ? el("div", {class: "t"}, `and ${hits.length - 6} more`) : "");
+    tip.style.display = "block";
+    const w = tip.offsetWidth;
+    tip.style.left = Math.min(Math.max(0, tx + 12 + w > W ? tx - w - 12 : tx + 12), W - w) + "px";
+  });
+}
+$("events-more").addEventListener("click", e => {
+  const top = () => e.currentTarget.getBoundingClientRect().top, y = top();
+  eventsOpen = !eventsOpen;
+  renderEvents(history);
+  if (!eventsOpen) scrollBy(0, top() - y);  // the list got shorter: keep the button under the pointer
+});
+document.addEventListener("pointerdown", e => e.target.closest?.("#plot-events") || hideTimeline());  // a tap anywhere else
 function renderDetailHistory(h) {
   const d = h.detail, col = Object.fromEntries(d.cols.map((c, i) => [c, i])), gap = Math.max(h.step * 1.5, 90);
   for (const c of Object.values(CHARTS).flat()) {
     const series = c.series.map(([key, name, color, lo, hi, sd, signed]) => ({name, color, gap, signed, band: !!(lo || sd), pts: d.rows.filter(r => r[col[key]] != null).map(r => { const v = r[col[key]] * (c.scale ?? 1);
           return lo ? [r[0], v, r[col[lo]], r[col[hi]]] : sd ? [r[0], v, v - (r[col[sd]] ?? 0), v + (r[col[sd]] ?? 0)] : [r[0], v]; })}));
-    plot($("plot-" + c.id), series, h.since, h.now, {...c, left: 72, events: h.events});
-    legend("legend-" + c.id, series.length > 1 ? series : []);
+    draw("plot-" + c.id, box => plot(box, series, h.since, h.now, {...c, left: 72, events: h.events}));
+    legend("legend-" + c.id, series.length > 1 && series.some(s => s.pts.length) ? series : []);  // none over an empty chart
   }
-  renderEvents(h.events);
+  try { renderEvents(h); } catch (e) { console.error("events", e); }
+}
+
+// --- gnss receiver (detail): receiver tiles, sky view, satellite table ---
+Object.assign(HELP, {
+  rxTime: "The date and time in the receiver's latest report, in UTC. It's the receiver's own idea of the date, so this is where a GPS week-rollover fault would show: the date would be years off.",
+  rxAge: "How old that report was when this page last read the status. The page reads it every 30 seconds, so this is a snapshot, not a running clock.",
+  inView: "Every satellite in the receiver's sky list, whether or not it hears a signal from it.",
+  cnoRange: "The weakest and the strongest signal among the satellites the receiver can hear. Over 40 dB-Hz is strong; under 30 is weak.",
+  hdop: "Horizontal dilution of precision: how well the satellites' spread across the sky helps pin down the position on the ground. Lower is better; under 1 is great.",
+  vdop: "Vertical dilution of precision: how well the satellites' spread across the sky helps pin down height. It's normally worse than HDOP, because every satellite is above the antenna.",
+  pdop3: "Position dilution of precision: HDOP and VDOP combined, for the position in three dimensions. Lower is better; under 2 is great.",
+  gdop: "Geometric dilution of precision: PDOP and TDOP combined, one figure for position and time together.",
+  satId: "The letter is the constellation: G GPS, E Galileo, R GLONASS, C BeiDou, J QZSS, S SBAS, I NavIC. The number is the satellite's own within it.",
+  satEl: "Elevation: how high the satellite is above the horizon. 0° is the horizon, 90° is straight up.",
+  satAz: "Azimuth: the compass direction to the satellite. 0° is north, 90° is east.",
+  satSignal: "Signal strength (C/N₀) in dB-Hz. Over 40 is strong; under 30 is weak. The bar is full at 50.",
+  satState: "Used: part of the fix. Tracked: the receiver hears it but leaves it out of the fix. No signal: in the sky list, but not heard. Unhealthy: flagged by its own constellation as not to be relied on.",
+  posOff: "Sharing the receiver's position is a separate opt-in on the server, because it shows where the server is.",
+});
+const SAT_LETTER = {0: "G", 1: "S", 2: "E", 3: "C", 4: "M", 5: "J", 6: "R", 7: "I"};  // as in RINEX; IMES has no letter there
+const satName = s => (SAT_LETTER[s.g] ?? "?") + String(s.id ?? "").padStart(2, "0");
+const satColor = s => `var(${GNSS_COLOR[s.g] ?? "--muted"})`;
+const satState = s => (s.u ? "used" : s.ss > 0 ? "tracked" : "no signal") + (s.h === 2 ? ", unhealthy" : "");
+const satDeg = v => v == null ? "—" : String(Math.round(v)).replace("-", "−") + "°";
+let skyPts = [], skyPick = null;  // the marks on the sky view, and the one whose tooltip is open (it survives a refresh)
+let posShown = false;             // never stored: a reload hides the position again
+function skyNode(tag, attrs, ...kids) {
+  const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  n.append(...kids);
+  return n;
+}
+// One satellite's mark: filled when used, a ring when only tracked, small and gray with no signal, a cross when unhealthy.
+function satMark(s, x, y, color) {
+  const kind = s.u ? "used" : s.ss > 0 ? "heard" : "quiet";
+  const n = s.h === 2 ? skyNode("path", {d: `M${x - 4},${y - 4}l8,8m0,-8l-8,8`, class: "sat-mark sat-bad"})
+                      : skyNode("circle", {cx: x, cy: y, r: {used: 5, heard: 4, quiet: 2.5}[kind], class: kind === "heard" ? "sat-mark sat-heard" : "sat-mark"});
+  n.style.color = kind === "quiet" ? "var(--muted)" : color ?? satColor(s);
+  return n;
+}
+function satKey(s, color) { return skyNode("svg", {class: "sat-key", width: 12, height: 12, "aria-hidden": "true"}, satMark(s, 6, 6, color)); }
+function renderSky(sats) {
+  const box = $("sky-plot"), S = Math.min(340, box.clientWidth || 340), c = S / 2, R = c - 17;
+  skyPts = [];
+  for (const s of sats) {
+    if (s.az == null || s.el == null) continue;
+    const r = R * (90 - Math.min(90, Math.max(0, s.el))) / 90, a = s.az * Math.PI / 180;
+    skyPts.push({s, key: s.g + ":" + s.id, x: +(c + r * Math.sin(a)).toFixed(1), y: +(c - r * Math.cos(a)).toFixed(1)});
+  }
+  const key = (s, text, color) => el("span", {}, satKey(s, color), text), any = f => skyPts.some(p => f(p.s)), count = f => skyPts.filter(p => f(p.s)).length;
+  $("sky-keys").replaceChildren(...(skyPts.length ? [
+    el("div", {class: "legend"}, ...GNSS_ORDER.filter(g => any(s => s.g === g)).map(g => key({g, u: true}, GNSS[g]))),
+    el("div", {class: "legend"}, key({u: true}, "used", "var(--ink)"), key({ss: 1}, "tracked, not used", "var(--ink)"), key({}, "no signal"),
+       ...(any(s => s.h === 2) ? [key({ss: 1, h: 2}, "unhealthy", "var(--ink)")] : []))] : []));
+  box.className = skyPts.length ? "sky" : "sky sky-none";
+  if (!skyPts.length) { skyPick = null; box.replaceChildren(el("div", {class: "empty"}, "No satellites to plot")); return; }
+  const svg = skyNode("svg", {width: S, height: S, viewBox: `0 0 ${S} ${S}`, role: "img", "aria-label":
+    `Sky view of ${skyPts.length} satellites: ${count(s => s.u)} used, ${count(s => !s.u && s.ss > 0)} tracked but not used, ${count(s => !s.u && !(s.ss > 0))} with no signal. The table lists each one.`});
+  for (const e of [0, 30, 60]) svg.append(skyNode("circle", {cx: c, cy: c, r: R * (90 - e) / 90, class: e ? "sky-grid" : "sky-grid sky-rim"}));
+  svg.append(skyNode("path", {d: `M${c},${c - R}V${c + R}M${c - R},${c}H${c + R}`, class: "sky-grid"}));
+  for (const e of [30, 60]) svg.append(skyNode("text", {x: c + 4, y: c - R * (90 - e) / 90 + 12, class: "axis"}, e + "°"));
+  for (const [t, x, y, anchor] of [["N", c, c - R - 8, "middle"], ["E", c + R + 8, c + 4, "start"], ["S", c, c + R + 16, "middle"], ["W", c - R - 8, c + 4, "end"]])
+    svg.append(skyNode("text", {x, y, "text-anchor": anchor, class: "axis"}, t));
+  const z = s => s.h === 2 ? 3 : s.u ? 2 : s.ss > 0 ? 1 : 0;  // the marks that say most go on top
+  for (const p of skyPts.slice().sort((a, b) => z(a.s) - z(b.s))) svg.append(satMark(p.s, p.x, p.y));
+  svg.append(skyNode("circle", {r: 9, class: "sky-pick"}));
+  box.replaceChildren(svg, el("div", {class: "tip"}));
+  skyShow(skyPick);
+}
+// Ring one mark and open its tooltip, by the satellite's key; anything else closes it.
+function skyShow(key) {
+  const box = $("sky-plot"), ring = box.querySelector(".sky-pick"), tip = box.querySelector(".tip"), p = skyPts.find(q => q.key === key);
+  skyPick = p ? key : null;
+  if (!ring) return;
+  ring.style.display = tip.style.display = p ? "block" : "none";
+  if (!p) return;
+  ring.setAttribute("cx", p.x); ring.setAttribute("cy", p.y);
+  tip.replaceChildren(el("div", {}, satKey(p.s), el("b", {}, satName(p.s)), " " + (GNSS[p.s.g] ?? "Other")),
+    el("div", {class: "t"}, `elevation ${satDeg(p.s.el)} · azimuth ${satDeg(p.s.az)}`),
+    el("div", {}, (p.s.ss > 0 ? `${+p.s.ss.toFixed(1)} dB-Hz · ` : "") + satState(p.s)));
+  const w = tip.offsetWidth, h = tip.offsetHeight, room = box.parentNode.clientWidth;  // it may reach past the plot, but not past its column
+  const side = p.x + 14 + w <= room ? p.x + 14 : p.x - 14 - w >= 0 ? p.x - 14 - w : null;
+  tip.style.left = (side ?? Math.min(Math.max(0, p.x - w / 2), room - w)) + "px";  // beside the mark; above or below it when neither side has room
+  tip.style.top = (side != null ? Math.min(Math.max(0, p.y - h / 2), box.clientHeight - h) : p.y - h - 14 >= 0 ? p.y - h - 14 : p.y + 14) + "px";
+}
+function renderSatTable(sats) {
+  const head = (help, ...text) => el("span", {"data-tip": help, tabindex: 0}, ...text), wide = text => el("span", {class: "wide"}, text);
+  const rows = [row([head(HELP.satId, "Satellite"), el("th", {class: "wide"}, "Constellation"), head(HELP.satEl, "El", wide("evation")), head(HELP.satAz, "Az", wide("imuth")),
+                     head(HELP.satSignal, "Signal", wide(" (dB-Hz)")), head(HELP.satState, "Status")], true)];
+  for (const s of sats) {
+    const tr = row([rowHead({}, el("span", {class: "sw", style: `background:${satColor(s)}`}), el("span", {class: "num"}, satName(s))),
+                    el("td", {class: "wide"}, GNSS[s.g] ?? "Other"), numCell(satDeg(s.el)), numCell(satDeg(s.az)),
+                    el("td", {class: "num"}, s.ss > 0 ? String(+s.ss.toFixed(1)) : "—",
+                       el("span", {class: "sat-bar"}, el("span", {style: `width:${Math.min(100, (s.ss || 0) * 2)}%;background:${satColor(s)}`}))),
+                    satState(s).replace(/^./, c => c.toUpperCase())]);
+    tr.dataset.sat = s.g + ":" + s.id;
+    if (!(s.ss > 0)) tr.className = "sat-quiet";
+    rows.push(tr);
+  }
+  if (!sats.length) rows.push(row([el("td", {colspan: 6, class: "muted"}, "No satellite data from gpsd")]));
+  sync($("sat-table"), rows);
+}
+function renderPos(p) {
+  const text = $("gnss-pos-text"), btn = $("gnss-pos-toggle"), fix = !!p && p.lat != null && p.lon != null;
+  const side = (v, plus, minus) => `${Math.abs(v).toFixed(5)}° ${v < 0 ? minus : plus}`, m = v => v.toFixed(1).replace("-", "−") + " m";
+  btn.hidden = !fix;
+  btn.textContent = posShown ? "Hide" : "Show position";
+  text.className = fix && posShown ? "" : "muted";
+  if (!p) text.replaceChildren(tip("not shared by this server", HELP.posOff));
+  else if (!fix) text.textContent = "no fix";
+  else if (!posShown) text.textContent = "hidden";
+  else text.textContent = [`${side(p.lat, "N", "S")}, ${side(p.lon, "E", "W")}`, p.alt != null && m(p.alt) + " above mean sea level",
+    [p.eph != null && `±${m(p.eph)} horizontal`, p.epv != null && `±${m(p.epv)} vertical`].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+}
+function renderGnss(s) {
+  const d = s.detail?.gnss;
+  $("gnss-detail").hidden = !d;
+  if (!d) return;
+  const rank = g => (GNSS_ORDER.indexOf(g) + 9) % 9;  // unknown constellations last
+  const sats = (d.sats ?? []).slice().sort((a, b) => rank(a.g) - rank(b.g) || a.id - b.id);  // a fixed order, so rows don't jump between refreshes
+  const n = d.nsat ?? sats.length, heard = sats.filter(x => x.ss > 0).map(x => Math.round(x.ss)), lo = Math.min(...heard), hi = Math.max(...heard);
+  const at = new Date(d.time * 1000), live = d.time != null && isFinite(at) && d.age != null && d.age <= 10, iso = live && at.toISOString();
+  const none = v => v == null || v >= 99, fixed = d.pdop >= 99 && !none(d.tdop);  // gpsd's 99.99: no solution, as for position in TIME mode
+  const dop = (name, v, what, help, subHelp) => tile(name, none(v) ? "—" : v.toFixed(2), fixed && v >= 99 ? "TIME mode" : what, help, fixed && v >= 99 ? HELP.timemode : subHelp);
+  sync($("tiles-gnss"), [
+    tile("Receiver time (UTC)", live ? iso.slice(11, 19) : "—", live ? `${iso.slice(0, 10)} · ${d.age.toFixed(1)} s old` : "no recent report", HELP.rxTime, live && HELP.rxAge),
+    tile("In view", String(n), n > heard.length ? `${n - heard.length} with no signal` : n ? "all with a signal" : "\u00a0", HELP.inView),
+    tile("Tracked", String(heard.length), heard.length ? `signal ${lo < hi ? lo + "–" + hi : hi} dB-Hz` : "\u00a0", HELP.tracked, heard.length && HELP.cnoRange),
+    tile("Used", String(sats.filter(x => x.u).length), {2: "2D fix", 3: "3D fix"}[s.gnss?.fix] ?? "No fix", HELP.used, HELP.fix),
+    dop("HDOP", d.hdop, "horizontal", HELP.hdop), dop("VDOP", d.vdop, "vertical", HELP.vdop), dop("PDOP", d.pdop, "position", HELP.pdop3),
+    dop("TDOP", d.tdop, none(d.gdop) ? "time" : `time · GDOP ${d.gdop.toFixed(2)}`, HELP.tdop, !none(d.gdop) && HELP.gdop)]);
+  renderSky(sats); renderSatTable(sats); renderPos(d.pos);
+}
+// The sky tooltip follows the mouse over the plot and over the table's rows; a tap opens it until the next tap.
+for (const type of ["pointermove", "pointerdown"]) $("sky-plot").addEventListener(type, ev => {
+  const b = ev.currentTarget.getBoundingClientRect(), x = ev.clientX - b.left, y = ev.clientY - b.top;
+  let best = null, reach = (ev.pointerType === "touch" ? 22 : 12) ** 2;  // a fingertip is less exact
+  for (const p of skyPts) { const d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d <= reach) { best = p; reach = d; } }
+  if ((best?.key ?? null) !== skyPick) skyShow(best?.key);
+});
+$("sat-table").addEventListener("pointerover", ev => { if (ev.pointerType !== "touch") skyShow(ev.target.closest("tr")?.dataset.sat); });
+for (const id of ["sky-plot", "sat-table"]) $(id).addEventListener("pointerleave", ev => { if (ev.pointerType !== "touch") skyShow(); });
+document.addEventListener("pointerdown", ev => { if (skyPick && !ev.target.closest?.("#sky-plot")) skyShow(); });
+$("gnss-pos-toggle").addEventListener("click", () => { posShown = !posShown; renderPos(status?.detail?.gnss?.pos); });
+
+// --- settings and export ---
+Object.assign(HELP, {
+  optTheme: "Light or dark colors for this page. System follows this device's own setting. TrueTime is the look of a 1990s GPS time receiver's front panel.",
+  optClock: "12-hour or 24-hour time for the Local clock at the top of the page. Auto uses what is usual for this browser's language.",
+  optZone: "The time zone for times on the charts and in the tables. Local is this device's own zone.",
+});
+const STORE = "time-status";  // the one localStorage key: these settings and the history range, as JSON
+// Settings in the order shown: label, help, then [value, button text] for each choice.
+const OPTIONS = {
+  theme: ["Theme", HELP.optTheme, ["system", "System"], ["light", "Light"], ["dark", "Dark"], ["truetime", "TrueTime"]],
+  clock: ["Local clock", HELP.optClock, ["auto", "Auto"], ["12", "12-hour"], ["24", "24-hour"]],
+  zone: ["Chart times", HELP.optZone, ["local", "Local"], ["utc", "UTC"]],
+};
+// What /api/export.csv offers: dataset, what it is, and the small print.
+const EXPORTS = [
+  ["offsets", "Clock offsets", ", every 30 s (PHC vs PPS, system clock vs PHC)"],
+  ["minutes", "Lock state and satellite counts", ", every minute"],
+  ["servers", "Offsets from the other NTP servers", ""],
+  ["chrony", "chrony tracking values, NTP load and network throughput", ", every 30 s"],
+  ["gnss", "Constellation time offsets", " (Galmon)"],
+  ["events", "Events", ""],
+];
+// What this browser has stored, as {setting: value}, with only what the page knows: a setting or a range that
+// is not one of the buttons is left out. Empty when nothing is stored, when what is stored is not this page's,
+// and when the browser blocks storage (some private windows; then every access throws).
+function stored() {
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
+  const out = {}, keep = (k, known) => { if (known.includes(o?.[k])) out[k] = o[k]; };
+  for (const [k, [, , ...choices]] of Object.entries(OPTIONS)) keep(k, choices.map(c => c[0]));
+  keep("range", [...document.querySelectorAll(".pick button[data-r]")].map(b => b.dataset.r));
+  for (const d of document.querySelectorAll("details[id]")) if (o?.["open:" + d.id] === true) out["open:" + d.id] = true;  // a table that was left open
+  return out;
+}
+function store(k, v) {  // added to what is stored, so a setting changed in another tab is not undone
+  try { localStorage.setItem(STORE, JSON.stringify({...stored(), [k]: v})); }
+  catch (e) { $("opts-note").textContent = "This browser would not store the settings, so they last until the page is reloaded."; }
+}
+function applyTheme() {  // the colors are all in the CSS; without the attribute they follow the system
+  const root = document.documentElement;
+  if (prefs.theme === "system") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", prefs.theme);
+  renderClocks();  // the TrueTime theme draws them as LED digits
+}
+function setPref(k, v) {
+  if (prefs[k] === v) return;
+  prefs[k] = v;
+  store(k, v);
+  for (const b of document.querySelectorAll(`[data-pref="${k}"] button`)) b.setAttribute("aria-pressed", b.dataset.v === v);
+  if (k === "theme") applyTheme();
+  if (k !== "clock") { zoneLabel(); redraw(); }  // charts read their colors and format their times when drawn; the header reads prefs.clock every second
+}
+// The zone of the chart and table times, where it is read: "Local (CST)" on the setting's button, as the browser
+// abbreviates the viewer's zone, and "Times in CST" beside the history range.
+function zoneLabel() {
+  const b = document.querySelector('[data-pref="zone"] [data-v="local"]'), now = Date.now() / 1000;
+  let text = "Local";
+  try { text += ` (${ZONE.formatToParts(new Date()).find(p => p.type === "timeZoneName").value})`; } catch (e) {}
+  if (b.textContent !== text) b.textContent = text;
+  sync($("zone-note"), [el("span", {class: "wide"}, "Times in "), zoneName(now)]);
+  $("zone-note").setAttribute("aria-label", `Chart times are in ${zoneName(now)}. Change in Settings.`);
+}
+function exportTable() {  // one row per dataset: the selected history range, and everything
+  const link = (name, title, span, text) => el("a", {href: `/api/export.csv?data=${name}&range=${span}`, download: "", "aria-label": `${text}: ${title}`}, text);
+  $("export-table").replaceChildren(row(["Data", el("th", {colspan: 2}, "Download")], true),
+    ...EXPORTS.map(([name, title, more]) => row([el("td", {}, title, el("span", {class: "muted"}, more)), link(name, title, range, "Last " + range), link(name, title, "all", "Everything")])));
+}
+// The history range of every chart; the export follows it.
+function setRange(r) {
+  range = r;
+  for (const b of document.querySelectorAll(".pick button[data-r]")) b.setAttribute("aria-pressed", b.dataset.r === r);
+  exportTable();
+}
+function initSettings() {
+  const saved = stored(), r = saved.range ?? range;  // anything not stored keeps its default
+  for (const k in OPTIONS) if (k in saved) prefs[k] = saved[k];
+  applyTheme();
+  $("opts").replaceChildren(...Object.entries(OPTIONS).map(([k, [name, help, ...choices]]) =>
+    el("div", {class: "setting"}, tip(name, help), el("div", {class: "range", role: "group", "aria-label": name, "data-pref": k},
+      ...choices.map(([v, text]) => el("button", {"data-v": v, "aria-pressed": prefs[k] === v}, text))))));
+  $("opts").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setPref(b.parentNode.dataset.pref, b.dataset.v); });
+  for (const d of document.querySelectorAll("details[id]")) {  // the fold-out tables stay as they were left
+    d.open = !!saved["open:" + d.id];
+    d.addEventListener("toggle", () => store("open:" + d.id, d.open));
+  }
+  zoneLabel();
+  setRange(r);
+}
+function renderSettings(s) {
+  $("export").hidden = !s.detail;  // the export comes with the detail sections
+  zoneLabel();  // the abbreviation changes with daylight saving time
 }
 
 // --- data ---
+// A signal that ends a request after ms: a server that has gone silent is then noticed, not waited on.
+function deadline(ms) { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; }
 async function loadStatus() {
-  const t0 = lastStatus = Date.now();
+  const seq = ++statusSeq, t0 = performance.now();
+  lastStatus = Date.now();
+  let s;
   try {
-    const r = await fetch("/api/status", {cache: "no-store"});
-    const t1 = Date.now(), s = await r.json();
-    if (t1 - t0 <= bestRtt) { bestRtt = t1 - t0; clockOffset = s.now * 1000 - (t0 + t1) / 2; }
-    status = s;
-    $("status").className = "pill " + s.status;
-    $("status-text").textContent = s.status_text;
-    renderTiles(s); renderStats(s.stats); renderAdev(); renderConstellations(s); renderGalmon(s); renderPeers(s.peers); renderFooter(s); renderDetail(s);
+    const r = await fetch("/api/status", {cache: "no-store", signal: deadline(10000)});
+    const rtt = performance.now() - t0, mid = Date.now() - rtt / 2;
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    s = await r.json();
+    if (typeof s?.now !== "number" || !s.stats || !s.servo || !s.gnss || !s.peers || !s.sources) throw new Error("not a status reply");
+    if (seq !== statusSeq) return;  // a newer request has already answered
+    syncClock(s.now * 1000 - mid, rtt);
   } catch (e) {
-    $("status").className = "pill bad";
-    $("status-text").textContent = "Status unavailable";
+    if (seq !== statusSeq) return;
+    console.error("status", e);
+    failed = true;
+    if (++fails === 1) lastStatus = Date.now() - STATUS_MS + 5000;  // a first miss is asked again in 5 s, in case it was a blip
+    freshness(); renderDevice(); renderPulse();
+    return;
   }
-  clockSub();
+  status = s; lastOk = Date.now(); failed = false; fails = 0;
+  $("status").firstElementChild.className = "dot " + s.status;
+  setText("status-text", s.status_text);
+  // Each part on its own: one that fails must not blank the rest, or pass for a server that is not answering.
+  for (const part of [renderHero, renderChain, renderTiles, () => renderStats(s.stats), () => renderAdev(), renderConstellations, renderGalmon, () => renderPeers(s.peers), renderDetail, renderGnss, renderSettings])
+    try { part(s); } catch (e) { console.error(e); }
+  freshness(); renderDevice(); renderPulse(); pulseOpen(); spy();
 }
+// The charts' data. Every request has a number, and only the latest one's answer is used: an answer that is
+// overtaken is dropped, and so is one that fails. The pressed button then goes back to the range that is on
+// screen, a line says so, the charts stay dimmed and the request is made again in 15 seconds.
+let historySeq = 0, historyCtl = null, shownRange = null;
 async function loadHistory(quiet) {  // quiet: a routine refresh, so don't dim the charts
-  lastHistory = Date.now();
-  if (!quiet) for (const p of document.querySelectorAll(".plot")) p.classList.add("loading");
-  try { history = await (await fetch("/api/history?range=" + range)).json(); renderHistory(); } catch (e) {}
-  for (const p of document.querySelectorAll(".plot")) p.classList.remove("loading");
+  const want = range, seq = ++historySeq, ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
+  historyCtl?.abort();  // the request this one replaces
+  historyCtl = ctl; lastHistory = Date.now();
+  const plots = document.querySelectorAll(".plot:not(#plot-adev)");  // the Allan deviation comes with the status
+  if (!quiet) for (const p of plots) p.classList.add("loading");
+  let h = null;
+  try {
+    const r = await fetch("/api/history?range=" + want, {signal: ctl.signal});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    h = await r.json();
+    if (!h?.servo || !h.peers) throw new Error("not a history reply");
+  } catch (e) {
+    h = null;
+    if (seq === historySeq) console.error("history", e);
+  }
+  clearTimeout(timer);
+  if (seq !== historySeq) return;  // overtaken: the newer request owns the charts now
+  if (h) { history = h; shownRange = want; }
+  else lastHistory = Date.now() - (short(want) ? STATUS_MS : HISTORY_MS) + 15000;
+  for (const b of document.querySelectorAll(".pick button[data-r]")) b.setAttribute("aria-pressed", b.dataset.r === (shownRange ?? want));
+  const first = h && Math.min(...[...Object.values(h.servo), ...Object.values(h.peers)].map(p => p[0]?.[0] ?? Infinity), h.detail?.rows[0]?.[0] ?? Infinity);
+  setText("history-note", !h ? `Could not load ${want}${shownRange && shownRange !== want ? "; still showing " + shownRange : ""}. Trying again.`
+    : isFinite(first) && first - h.since > Math.max(3 * h.step, 300) ? "History starts " + when(first, {...MD, ...HM}) : "");
+  if (h) try { renderHistory(); } catch (e) { console.error("history", e); }
+  for (const p of plots) {
+    p.classList.toggle("loading", !h);
+    if (!history && !p.firstChild) p.append(el("div", {class: "empty"}, "History unavailable, trying again"));
+  }
 }
+
+// --- help hints ---
+// A hint opens for the mouse over a label, for a finger that taps it, and for the keyboard when it gets focus;
+// Escape, a tap elsewhere or a scroll closes it. While it is open the label points at it, so a screen reader
+// reads it out with the label.
+let hinted = null, focusedAt = 0, tapped = null;
+function hideHint() { $("hint").style.display = "none"; hinted?.removeAttribute("aria-describedby"); hinted = null; }
 function showHint(t) {
   const h = $("hint"), r = t.getBoundingClientRect();
+  if (hinted !== t) hideHint();
   h.textContent = t.dataset.tip;
+  (hinted = t).setAttribute("aria-describedby", "hint");
   h.style.display = "block";
   const w = h.offsetWidth, hh = h.offsetHeight;
   h.style.left = Math.min(Math.max(8, r.left), innerWidth - w - 8) + "px";
   h.style.top = (r.top - hh - 6 < 8 ? r.bottom + 6 : r.top - hh - 6) + "px";
 }
-const hideHint = () => $("hint").style.display = "none";
-for (const ev of ["pointerover", "focusin"])
-  document.addEventListener(ev, e => { const t = e.target.closest?.("[data-tip]"); t ? showHint(t) : ev === "pointerover" && hideHint(); });
-document.addEventListener("focusout", hideHint);
-addEventListener("scroll", hideHint, {passive: true});
-// All range pickers share one setting.
-for (const r of document.querySelectorAll(".range")) r.addEventListener("click", e => {
-  const b = e.target.closest("button"); if (!b) return;
-  range = b.dataset.r;
-  for (const x of document.querySelectorAll(".range button")) x.setAttribute("aria-pressed", x.dataset.r === range);
+// What a finger meant: the label it touched, or the one label of the table heading it touched.
+const tipFor = n => n.closest?.("[data-tip]") ?? n.closest?.("th")?.querySelector("[data-tip]");
+// The lock strip has a hint of its own, a summary for the keyboard; under the mouse only its days answer.
+document.addEventListener("pointerover", e => { if (e.pointerType !== "mouse") return; const t = e.target.closest?.("[data-tip]:not(.days)"); t ? showHint(t) : hideHint(); });
+document.addEventListener("pointerdown", e => { tapped = e.pointerType === "mouse" ? null : e.target; });
+document.addEventListener("pointercancel", () => { tapped = null; });  // the touch became a scroll
+document.addEventListener("pointerup", () => { if (!tapped) return; const t = tipFor(tapped); tapped = null; t ? showHint(t) : hideHint(); });  // on lifting, so a scroll that starts on a label opens nothing
+document.addEventListener("focusin", e => { const t = e.target.closest?.("[data-tip]"); if (t && e.target.matches(":focus-visible")) { focusedAt = performance.now(); showHint(t); } });
+document.addEventListener("focusout", e => { if (hinted && e.target.contains(hinted)) hideHint(); });
+addEventListener("scroll", () => hinted && performance.now() - focusedAt < 300 ? showHint(hinted) : hideHint(), {passive: true});  // it follows the scroll its own focus caused, and closes on any later one
+document.addEventListener("keydown", e => { if (e.key === "Escape") hideHint(); });
+
+// --- wiring ---
+document.querySelector(".pick .range").addEventListener("click", e => {
+  const b = e.target.closest("button[data-r]"); if (!b) return;
+  setRange(b.dataset.r);
+  store("range", range);
   loadHistory();
 });
-let resizeTimer;
-const redraw = () => { renderHistory(); renderAdev(true); };
-addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 150); });
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+const redraw = () => { renderHistory(); renderAdev(true); if (status) renderGnss(status); freshness(); };
+// Redraw when the charts' boxes change size. A phone fires resize each time its toolbar slides away or back, which
+// changes neither their width nor their height, and a redraw would close an open readout for nothing.
+const boxSize = () => innerWidth + "x" + $("plot-servo").clientHeight;
+let resizeTimer, lastSize = boxSize();
+addEventListener("resize", () => { if (boxSize() === lastSize) return; lastSize = boxSize(); clearTimeout(resizeTimer); resizeTimer = setTimeout(redraw, 150); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => prefs.theme === "system" && redraw());  // a forced theme ignores the system
+initSettings();
 buildCharts();
-for (const h of document.querySelectorAll("h2[id], h3[id]"))
-  h.append(el("a", {class: "anchor", href: "#" + h.id, "aria-label": "Link to " + h.textContent}, "#"));
-// Charts and tables change the layout once loaded, so jump to a linked heading again.
-loadStatus().then(loadHistory).then(() => location.hash && document.getElementById(location.hash.slice(1))?.scrollIntoView());
+for (const h of document.querySelectorAll("h2[id], h3[id]")) {  // a "#" link beside each heading, for the mouse; the section links serve everyone else
+  h.dataset.name = h.textContent;
+  h.append(el("a", {class: "anchor", href: "#" + h.id, "aria-hidden": "true", tabindex: -1}, "#"));
+}
+// Which section is at the top of the window, for the section links.
+const heads = [...document.querySelectorAll("h2[id]")], links = [...document.querySelectorAll(".links a")];
+function spy() {
+  const y = Math.max(0, document.querySelector(".pick").getBoundingClientRect().bottom) + 48;  // a heading the links jump to stops just under the bar
+  const cur = heads.filter(h => h.offsetParent && h.getBoundingClientRect().top <= y).pop();
+  for (const a of links) a.hash === "#" + cur?.id ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current");
+}
+addEventListener("scroll", spy, {passive: true});
+// Go to the heading the address names, opening the fold-out table it is in. Also once the page has loaded:
+// charts and tables change the layout, so the browser's own jump lands in the wrong place.
+function toHash() {
+  const t = location.hash.length > 1 && document.getElementById(location.hash.slice(1)), d = t && t.closest("details");
+  if (d) d.open = true;
+  if (t) t.scrollIntoView();
+}
+addEventListener("hashchange", toHash);
+loadStatus().then(loadHistory).then(toHash);
 // Only poll while the tab is visible; catch up as soon as it's shown again.
 function poll() {
   if (document.hidden) return;
   const now = Date.now();
   if (now - lastStatus >= STATUS_MS) loadStatus();
-  if (now - lastHistory >= (range === "10m" || range === "30m" ? STATUS_MS : HISTORY_MS)) loadHistory(true);
+  if (now - lastHistory >= (short(range) ? STATUS_MS : HISTORY_MS)) loadHistory(true);
 }
 setInterval(poll, 5000);
-document.addEventListener("visibilitychange", poll);
+document.addEventListener("visibilitychange", () => { poll(); document.hidden ? pulseClose() : pulseOpen(); });
 tick();
 </script>
 </body>
