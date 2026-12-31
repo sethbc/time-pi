@@ -17,17 +17,21 @@ Python 3 stdlib only (no pip packages, no JS libraries). History is kept in SQLi
 
 The footer dots show whether each data source (gpsd, chrony, ts2phc, and phc2sys if it logs offsets) has reported in the last 10 seconds.
 
+The GPS pulse light at the top of the page blinks for every pulse as it arrives: `GET /api/pulse` sends a server-sent event for each GPS pulse that ts2phc timestamps (one servo line in the journal per pulse), with the server's time, the PHC offset and the servo state. At most `DASH_PULSE_STREAMS` viewers can watch at once (default 8; 0 turns it off). Each stream ends after 10 minutes and the browser reconnects; viewers beyond the limit see a light that does not blink and follows the regular status instead.
+
 The Allan deviation chart is computed every 10 minutes from the per-minute mean frequency correction of ts2phc (the NIC oscillator vs GPS) and phc2sys or chrony (the Pi's oscillator vs the PHC) over all stored history (`DASH_RETENTION`). A point at τ needs about 7τ of data, in runs longer than 2τ; gaps of up to 10 minutes (e.g. a restart) are bridged by holding the last frequency, so long τ fills in over weeks. Short τ includes GPS PPS noise and servo action, so the chart also draws an estimated PPS noise floor (√3·σ/τ, from the 24h PHC σ).
 
 "Locked" means ts2phc reported servo state `s2` for at least half of the samples in a minute. Offset statistics only include locked samples. The NTP servers in `chrony.conf` (`pool ... noselect` by default) are used for comparison only; their offsets include network path asymmetry, so a few hundred µs is normal.
 
 ## Detail sections
 
-Set `time_status_detail: true` (`DASH_DETAIL=1`) to add what the [chrony dashboard](../chrony-dashboard/README.md) shows, in this page's style, so one page covers everything:
+Set `time_status_detail: true` (`DASH_DETAIL=1`) to add what the [chrony dashboard](../chrony-dashboard/README.md) shows, in this page's style, plus what the GNSS receiver reports about every satellite and CSV export of the stored history, so one page covers everything:
 
   - **System clock (chrony):** system time, last and RMS offset, frequency, residual frequency, skew, root delay and dispersion, the selected source with its reach and estimated error, how many sources are combined, and the NMEA offset, each as a live value and (all but system time and reach) a history chart, plus SoC temperature history.
   - **NTP service:** requests answered and dropped per second, clients seen and active in the last hour, and network throughput.
   - **Events:** reboots, chrony restarts, clock steps, changes of the selected source and changes of the headline status, listed and marked on every time chart with a dashed line.
+  - **GNSS receiver:** the receiver's own time and how old its last report is, HDOP, VDOP, PDOP, TDOP and GDOP, a sky view, and a list of every satellite in its sky list, heard or not: constellation and number, azimuth, elevation, signal, health and whether it is used in the fix.
+  - **Export data:** each stored table as a CSV download (see [CSV export](#csv-export)).
   - "Last rx" and "Measured" (unadjusted offset) columns in the NTP sources table.
 
 | What | Where it comes from |
@@ -37,8 +41,32 @@ Set `time_status_detail: true` (`DASH_DETAIL=1`) to add what the [chrony dashboa
 | Network throughput | `/proc/net/dev`, every interface except `lo` (or those in `DASH_IFACE`) |
 | chrony restarts, clock steps, source changes | chronyd's log lines in the journal |
 | Reboots | A change of the kernel's boot ID between runs |
+| Receiver time, HDOP/VDOP/GDOP, each satellite's number, azimuth, elevation and health | The same `gpsd` reports as above (`TPV` and `SKY`); only kept in memory, never stored |
+| Receiver position (only with `time_status_position`) | Latitude, longitude, altitude above mean sea level (`altMSL`) and the error estimates `eph` and `epv` in gpsd's `TPV` reports; only kept in memory, never stored |
 
-It is off by default because it says more about the host than a public page should (reboots, how many clients it serves, how busy its network is). History is kept every 30 seconds in the same database. Events are only recorded while the service is running, and nothing is carried over from the chrony dashboard's own database.
+It is off by default because it says more about the host than a public page should (reboots, how many clients it serves, how busy its network is). The sky view and satellite list are one more reason: which satellites are overhead, and where in the sky, narrows down where the server is. History is kept every 30 seconds in the same database. Events are only recorded while the service is running, and nothing is carried over from the chrony dashboard's own database.
+
+### Receiver position
+
+Even with the detail sections on, where the receiver is stays off the page. Set `time_status_position: true` (`DASH_POSITION=1`) as well to show its latitude, longitude and altitude above mean sea level, with the receiver's own horizontal and vertical error estimates. That puts the server's coordinates in `/api/status` for everyone who can open the page, whether or not they look at them there, so it is only for a page nobody else can reach. It does nothing without `time_status_detail`, and the values are blank while the receiver has no fix.
+
+### CSV export
+
+With the detail sections on, "Export data" under Settings downloads the stored history as CSV, one table per file: `GET /api/export.csv?data=<name>&range=<range>`, where `<range>` is one of the chart ranges (`10m`, `30m`, `1h`, `6h`, `24h`, `7d`, `30d`) or `all` for everything stored. Without the detail sections the address answers 404.
+
+| `data=` | One row per | Columns after `time_utc` and `ts` |
+| --- | --- | --- |
+| `offsets` | clock and 30 s | `clock` (`phc`: PHC vs GPS PPS, `sys`: system clock vs PHC), `samples`, `locked_samples`, then over the locked samples `mean_ns`, `sd_ns`, `min_ns`, `max_ns` (offset) and `freq_ppb` (mean frequency correction) |
+| `minutes` | minute | `locked` (1 or 0), `sats_used`, `sats_seen`, `fix` (gpsd's mode: 2 is a 2D fix, 3 a 3D fix), `temp_c` (SoC temperature) |
+| `servers` | answer from another NTP server | `server`, `offset_s` (its offset in that sample, as chrony reports it) |
+| `chrony` | 30 s | chrony's tracking values: `sel` (share of polls with a source selected), `combined` (sources combined), `last_s` (last offset, with `last_min_s` and `last_max_s` within the 30 s), `rms_s`, `freq_ppm`, `resid_ppm` (residual frequency), `skew_ppm`, `rdelay_s` and `rdisp_s` (root delay and dispersion), `err_s` (the selected source's estimated error), `nmea_s` and `nmea_sd_s` (NMEA offset and its standard deviation). Then `req_per_s` and `drop_per_s` (NTP requests and drops), `clients` and `active` (seen, and active in the last hour), `rx_bytes_per_s` and `tx_bytes_per_s` (network throughput), `temp_c` (SoC temperature) |
+| `gnss` | Galmon poll (15 minutes) | The broadcast constellation time offsets: `gps_utc_ns`, `gst_utc_ns` (Galileo), `glo_utc_ns` and `bds_utc_ns` vs UTC, `gst_gps_ns` and `glo_gps_ns` vs GPS |
+| `events` | event | `event` (`reboot`, `chrony restart`, `clock step`, `source` or `status`), `detail` |
+
+  - **Time:** every file starts with `time_utc` (ISO 8601, e.g. `2026-12-30T21:42:30Z`) and `ts` (the same moment in Unix seconds), and rows are oldest first. For `offsets`, `minutes` and `chrony` it is the start of the 30 seconds or minute the row covers.
+  - **Units** are in the column names: `_ns`, `_s`, `_ppb`, `_ppm`, `_per_s`, `_bytes_per_s` and `_c` (°C). Numbers are written as stored, not rounded; an empty cell means there was no value (for `mean_ns` and `sd_ns`: no locked samples in those 30 seconds).
+  - **Text:** a server stored under a private or LAN address is named `LAN server`. A text cell that begins with `=`, `+`, `-`, `@` or a tab gets a leading apostrophe (a clock step reads `'+0.000012 s`), so a spreadsheet does not take it for a formula.
+  - **One at a time:** a second export while one is running gets `503` with a `Retry-After` header. The file is streamed from a read-only database connection of its own, so a large one (90 days of `offsets` is about half a million rows and 55 MB) does not hold up the page or grow the service's memory. A download that is cut off just ends early: there is no length to check it against.
 
 ## Installation
 
@@ -73,24 +101,28 @@ Environment variables (set in the systemd unit):
   - `DASH_CIRT_URL`: BIPM directory to check for new Circular T issues (default `https://webtai.bipm.org/ftp/pub/tai/Circular-T/cirt/`; set to an empty string to disable)
   - `DASH_DB`: SQLite path (default `/var/lib/time-status/time-status.db`)
   - `DASH_DETAIL`: set to `1` to show the detail sections (default off)
+  - `DASH_POSITION`: set to `1`, together with `DASH_DETAIL`, to show the GNSS receiver's position (default off)
+  - `DASH_PULSE_STREAMS`: how many viewers can watch GPS pulses arrive live at once (default `8`; `0` turns the live pulse light off)
   - `DASH_IFACE`: network interfaces to count for throughput, comma-separated (default all except `lo`)
   - `DASH_NTP_STATS`: file the `time-status-ntp` helper writes and the page reads (default `/run/time-status-ntp/stats.json`)
 
 To show a block of text below the stats (e.g. NTP client instructions), put an HTML snippet in `info.html` next to `time_status.py` (the `time_status_info` playbook variable), and restart the service. Scripts and styles in it are blocked by the page's CSP.
 
+The Settings section at the bottom of the page belongs to the viewer, not the server: theme (system, light or dark), a 12 or 24-hour local clock, and chart times in local time or UTC. They are stored in the browser and never sent to the server.
+
 ## Security
 
 The page is meant to face the internet, so it exposes as little as possible:
 
-  - **Fixed routes only:** `/`, `/api/status` and `/api/history?range=10m|30m|1h|6h|24h|7d|30d` (exact match), `GET`/`HEAD` only. No static file serving, no parameters reach SQL (all queries are parameterized).
-  - **Nothing that leaks location or the LAN:** gpsd latitude/longitude are never read, per-satellite PRN/azimuth/elevation are dropped (with a timestamp they'd reveal the antenna's location), and private-range NTP source addresses show as "LAN server N". Host uptime isn't published.
+  - **Fixed routes only:** `/`, `/api/status`, `/api/history?range=10m|30m|1h|6h|24h|7d|30d`, `/api/pulse` and, with the detail sections, `/api/export.csv?data=…&range=…` (all exact match: a query string that is not one of the known ones is a 404), `GET`/`HEAD` only. No static file serving, no parameters reach SQL (all queries are fixed strings with bound values; a request only picks one of the known ranges and, for the export, one of the known tables).
+  - **Nothing that leaks location or the LAN:** gpsd latitude/longitude are never read (unless `time_status_position` is on), per-satellite PRN/azimuth/elevation are dropped (with a timestamp they'd reveal the antenna's location; kept only with the detail sections), and private-range NTP source addresses show as "LAN server N". Host uptime isn't published.
   - **No chrony admin access:** chronyc talks to the read-only UDP monitoring port, never chronyd's admin socket, so even a compromised dashboard can't change the time being served. `serverstats` and `clients` do need that socket, so with the detail sections on a separate `time-status-ntp` service runs `time_status.py --ntp-stats` as chrony's own user, sandboxed and with no network listener, and writes only five numbers (a timestamp, the two request counters and the two client counts) to a file under `/run` that the page reads. Client addresses never leave that helper, and the process that serves HTTP still has no admin access.
-  - **Detail sections are for private pages:** with `time_status_detail` on, the page also publishes reboot times, chrony restarts, NTP load and network throughput. Leave it off on a page the internet can reach.
+  - **Detail sections are for private pages:** with `time_status_detail` on, the page also publishes reboot times, chrony restarts, NTP load and network throughput, each satellite's number, azimuth and elevation (enough to narrow down where the antenna is), and all of the stored history as CSV. The receiver's coordinates take `time_status_position` on top of that. Leave both off on a page the internet can reach.
   - **Least privilege:** runs as a throwaway `DynamicUser` in a sandboxed unit (`ProtectClock`, `ProtectSystem=strict`, syscall filter, etc.) with only the `systemd-journal` group, for ts2phc/phc2sys offsets. Check with `systemd-analyze security time-status`.
-  - **DoS limits:** at most 32 concurrent connections, a 10 s socket timeout, single-flight 30 s caching of DB queries, and `CPUQuota`/`MemoryMax`/`Nice` so a flood can't starve the time daemons. A CDN or reverse proxy in front is still a good idea.
+  - **DoS limits:** at most 32 concurrent connections, a 10 s socket timeout, single-flight 30 s caching of DB queries, at most `DASH_PULSE_STREAMS` live pulse streams of 10 minutes each, one CSV export at a time, and `CPUQuota`/`MemoryMax`/`Nice` so a flood can't starve the time daemons. A CDN or reverse proxy in front is still a good idea.
   - **Browser:** strict `Content-Security-Policy` (hash-pinned inline script/style, `connect-src 'self'`, no framing); all API strings are inserted with `textContent`.
   - **Outbound requests:** only the Galmon poll and the BIPM Circular T check (HTTPS, fixed URLs, 30 s timeout); responses are size-capped and only numeric offset fields are kept.
-  - **Untrusted input:** gpsd JSON is size-capped and type-checked; chronyc and journal fields are length-capped and parsed as numbers before use.
+  - **Untrusted input:** gpsd JSON is size-capped, type-checked and range-checked; chronyc and journal fields are length-capped and parsed as numbers before use.
 
 CI runs `pylint`, `bandit` and an HTTP smoke test on the script.
 
