@@ -99,7 +99,7 @@ SELECTED_RE = re.compile(r"Selected source (\S{1,64})")
 
 lock = threading.Lock()
 live = {"gnss": {}, "sats": [], "servo": {}, "chrony": None, "peers": [], "adev": {}, "galmon": {}, "cirt": None,
-        "detail": None}
+        "adev_info": {}, "detail": None}
 acc = {}  # (bucket start, src) -> servo accumulator for that BUCKET
 # Detail state: per-bucket accumulators, counter windows for live rates, and what the last event said.
 det = {"acc": {}, "ntp": collections.deque(), "net": collections.deque(), "selected": None, "status": None}
@@ -708,12 +708,20 @@ def phase_segments(rows):
 
 
 def allan(src, since):
-    """Overlapping Allan deviation at octave τ from a servo's per-minute mean frequency correction."""
+    """Overlapping Allan deviation at octave τ from a servo's per-minute mean frequency correction.
+
+    Returns the points, as [τ, deviation], and what the page says under the chart: the minutes of data that went
+    in, how many minutes the record has now run without a gap, and the next τ with the seconds of unbroken record
+    it still needs.
+    """
     rows = db_exec("SELECT ts/60*60 AS m, SUM(freq*n)/SUM(n) FROM offsets WHERE src=? AND ts>=? AND freq IS NOT NULL "
                    "GROUP BY m ORDER BY m", (src, since))
     if not rows:
-        return []
+        return [], None
     phases = phase_segments(rows)
+    # The run the record is in now: the last segment, unless its last minute is too old for a gap to be bridged.
+    live_run = time.time() - rows[-1][0] <= (ADEV_BRIDGE + 2) * 60
+    have = len(phases[-1]) if live_run else 0  # phase points in the run that is still growing
     out, m = [], 1
     while True:
         total = count = 0
@@ -722,7 +730,11 @@ def allan(src, since):
                 total += sum((c - 2 * b + a) ** 2 for a, b, c in zip(x, x[m:], x[2 * m:]))
                 count += len(x) - 2 * m
         if count < 5 * m:  # fewer than ~5 independent samples at this τ
-            return out
+            # The runs that have ended count as they are; the one in progress gains a point a minute, and has to
+            # be longer than 2·m itself and bring the count to 5·m.
+            done = sum(len(x) - 2 * m for x in (phases[:-1] if live_run else phases) if len(x) > 2 * m)
+            need = max(2 * m + 1, 7 * m - done) - have
+            return out, {"minutes": len(rows), "run": max(0, have - 1), "next": [m * 60, max(0, need) * 60]}
         tau = m * 60
         out.append([tau, math.sqrt(total / (2 * tau * tau * count))])
         m *= 2
@@ -743,7 +755,8 @@ def adev_worker():
             since = int(time.time() - RETENTION_DAYS * 86400)
             adev = {src: allan(src, since) for src in ("phc", "sys")}
             with lock:
-                live["adev"] = {k: v for k, v in adev.items() if v}
+                live["adev"] = {k: points for k, (points, _) in adev.items() if points}
+                live["adev_info"] = {k: info for k, (_, info) in adev.items() if info}
         except sqlite3.Error as e:
             log(f"adev: {e}")
         time.sleep(ADEV_EVERY)
@@ -1035,8 +1048,8 @@ def api_status():
     status = headline(chrony, phc, sys_clk, gnss)
     return {"status": status[0], "status_text": status[1], "servo": servo, "gnss": gnss, "sats": sats,
             "chrony": chrony, "peers": peers, "sources": sources, "temp": read_temp(),
-            "stats": cached("stats", window_stats), "adev": adev, "galmon": galmon, "cirt": live["cirt"],
-            "now": time.time(), "pulse": bool(PULSE_STREAMS), **detail_status(names)}
+            "stats": cached("stats", window_stats), "adev": adev, "adev_info": live["adev_info"], "galmon": galmon,
+            "cirt": live["cirt"], "now": time.time(), "pulse": bool(PULSE_STREAMS), **detail_status(names)}
 
 
 def carry_in(rows, before):
