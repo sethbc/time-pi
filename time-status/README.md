@@ -35,7 +35,7 @@ Set `time_status_detail: true` (`DASH_DETAIL=1`) to add what the [chrony dashboa
   - **NTP service:** requests received and dropped, clients seen and active in the last hour, and network throughput.
   - **Events:** reboots, chrony restarts, clock steps, changes of the selected source and changes of the headline status, listed and marked with a dashed line on every time chart of this server's own data (not on "Constellation time offsets").
   - **GNSS receiver:** the receiver's own time and how old its last report is, HDOP, VDOP, PDOP, TDOP and GDOP, a sky view, and a list of every satellite in its sky list, heard or not: constellation and number, azimuth, elevation, signal, health and whether it is used in the fix.
-  - **Export data:** each stored table as a CSV download (see [CSV export](#csv-export)).
+  - **Export data:** each stored table as a CSV download, or all of them as one zip file (see [CSV export](#csv-export)).
   - "Last rx" and "Adjusted" columns in the sources table. "Adjusted" is chrony's own copy of the offset, shifted for every correction it has made to the clock since the reading (what `chronyc sources` prints outside the brackets).
 
 | What | Where it comes from |
@@ -56,7 +56,7 @@ Even with the detail sections on, where the receiver is stays off the page. Set 
 
 ### CSV export
 
-With the detail sections on, "Export data" under Settings downloads the stored history as CSV, one table per file: `GET /api/export.csv?data=<name>&range=<range>`, where `<range>` is one of the chart ranges (`10m`, `30m`, `1h`, `6h`, `24h`, `7d`, `30d`) or `all` for everything stored. Without the detail sections the address answers 404.
+With the detail sections on, "Export data" under Settings downloads the stored history as CSV, one table per file: `GET /api/export.csv?data=<name>&range=<range>`, where `<range>` is one of the chart ranges (`10m`, `30m`, `1h`, `6h`, `24h`, `7d`, `30d`) or `all` for everything stored. `GET /api/export.zip?range=<range>` sends all six tables at once, as one zip file holding the same CSV files (the first row of the table on the page). Without the detail sections both addresses answer 404.
 
 | `data=` | One row per | Columns after `time_utc` and `ts` |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ With the detail sections on, "Export data" under Settings downloads the stored h
   - **Time:** every file starts with `time_utc` (ISO 8601, e.g. `2026-12-30T21:42:30Z`) and `ts` (the same moment in Unix seconds), and rows are oldest first. For `offsets`, `minutes` and `chrony` it is the start of the 30 seconds or minute the row covers.
   - **Units** are in the column names: `_ns`, `_s`, `_ppb`, `_ppm`, `_per_s`, `_bytes_per_s` and `_c` (°C). Numbers are written as stored, not rounded; an empty cell means there was no value (for `mean_ns` and `sd_ns`: no locked samples in those 30 seconds).
   - **Text:** a server stored under a private or LAN address is named `LAN server`. A text cell that begins with `=`, `+`, `-`, `@` or a tab gets a leading apostrophe (a clock step reads `'+0.000012 s`), so a spreadsheet does not take it for a formula.
-  - **One at a time:** a second export while one is running gets `503` with a `Retry-After` header. The file is streamed from a read-only database connection of its own, so a large one (90 days of `offsets` is about half a million rows and 55 MB) does not hold up the page or grow the service's memory. A download that is cut off just ends early: there is no length to check it against.
+  - **One at a time:** a second export while one is running gets `503` with a `Retry-After` header. The file is streamed from a read-only database connection of its own, so a large one (90 days of `offsets` is about half a million rows and 55 MB) does not hold up the page or grow the service's memory. A CSV download that is cut off just ends early: there is no length to check it against. A zip that is cut off will not open, since its index comes last. The zip is compressed as it is read and sent, so it is not built in memory or on disk first; a zip and a CSV download share the one slot.
 
 ## Installation
 
@@ -120,7 +120,7 @@ The charts can be read without a mouse: a tap opens a chart's readout and a side
 
 The page is meant to face the internet, so it exposes as little as possible:
 
-  - **Fixed routes only:** `/`, `/api/status`, `/api/history?range=10m|30m|1h|6h|24h|7d|30d`, `/api/pulse` and, with the detail sections, `/api/export.csv?data=…&range=…` (all exact match: a query string that is not one of the known ones is a 404), `GET`/`HEAD` only. No static file serving, no parameters reach SQL (all queries are fixed strings with bound values; a request only picks one of the known ranges and, for the export, one of the known tables).
+  - **Fixed routes only:** `/`, `/api/status`, `/api/history?range=10m|30m|1h|6h|24h|7d|30d`, `/api/pulse` and, with the detail sections, `/api/export.csv?data=…&range=…` and `/api/export.zip?range=…` (all exact match: a query string that is not one of the known ones is a 404), `GET`/`HEAD` only. No static file serving, no parameters reach SQL (all queries are fixed strings with bound values; a request only picks one of the known ranges and, for the export, one of the known tables).
   - **Nothing that leaks location or the LAN:** gpsd latitude/longitude are never read (unless `time_status_position` is on), per-satellite PRN/azimuth/elevation are dropped (with a timestamp they'd reveal the antenna's location; kept only with the detail sections), and private-range NTP source addresses show as "LAN server N". Host uptime isn't published.
   - **No chrony admin access:** chronyc talks to the read-only UDP monitoring port, never chronyd's admin socket, so even a compromised dashboard can't change the time being served. `serverstats` and `clients` do need that socket, so with the detail sections on a separate `time-status-ntp` service runs `time_status.py --ntp-stats` as chrony's own user, sandboxed and with no network listener, and writes only five numbers (a timestamp, the two request counters and the two client counts) to a file under `/run` that the page reads. Client addresses never leave that helper, and the process that serves HTTP still has no admin access.
   - **Detail sections are for private pages:** with `time_status_detail` on, the page also publishes reboot times, chrony restarts, NTP load and network throughput, each satellite's number, azimuth and elevation (enough to narrow down where the antenna is), and all of the stored history as CSV. The receiver's coordinates take `time_status_position` on top of that. Leave both off on a page the internet can reach.

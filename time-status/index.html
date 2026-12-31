@@ -564,7 +564,7 @@ footer { margin-top: 2.5rem; padding: 1.25rem 0 2rem; border-top: .4rem dotted v
   <div class="block" id="export" hidden>
     <h3 id="export-data">Export data</h3>
     <div class="scroll"><table id="export-table" aria-label="Data export"></table></div>
-    <p class="muted small">CSV files with times in UTC. The first link covers the history range chosen in the bar at the top. The server sends one file at a time, and “Everything” can be tens of megabytes.</p>
+    <p class="muted small">CSV files with times in UTC; the first row is all six of them in one zip file. The first link covers the history range chosen in the bar at the top. The server sends one file at a time, and “Everything” can be tens of megabytes as CSV.</p>
   </div>
   </div>
 </main>
@@ -1825,7 +1825,9 @@ function zoneLabel() {
 }
 function exportTable() {  // one row per dataset: the selected history range, and everything
   const link = (name, title, span, text) => el("a", {href: `/api/export.csv?data=${name}&range=${span}`, download: "", "aria-label": `${text}: ${title}`}, text);
+  const all = (span, text) => el("a", {href: "/api/export.zip?range=" + span, download: "", "aria-label": `${text}: all tables, as one zip file`}, text);
   $("export-table").replaceChildren(row(["Data", el("th", {colspan: 2}, "Download")], true),
+    row([el("td", {}, "All of the tables below", el("span", {class: "muted"}, ", as one zip file")), all(range, "Last " + range), all("all", "Everything")]),
     ...EXPORTS.map(([name, title, more]) => row([el("td", {}, title, el("span", {class: "muted"}, more)), link(name, title, range, "Last " + range), link(name, title, "all", "Everything")])));
 }
 // The history range of every chart; the export follows it.
