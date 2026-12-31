@@ -1,0 +1,143 @@
+---
+# GPSd configuration.
+gpsd_state: started
+gpsd_enabled: true
+gpsd_devices: "/dev/ttyAMA0"
+# Set in the receiver too (saved to its flash) on 2026-12-30; its factory default is 38400.
+# See "GPS / GNSS Notes" in the README.
+gpsd_baud: "115200"
+gpsd_options: "-s {{ gpsd_baud }} -n"
+
+# u-blox antenna cable delay in ns (empty leaves the receiver as-is). See README.
+gnss_cable_delay_ns: 6
+
+gpspipe_socat_state: started
+gpspip_socat_enabled: true
+
+# Refclock to be used as a time source.
+# See: https://chrony-project.org/doc/3.4/chrony.conf.html#refclock
+chrony_refclock: |
+  # Uncomment to ignore chrony sync, trust local clock as stratum 1
+  # (off: chrony disciplines the system clock from the PHC below)
+  #local stratum 1
+
+  # Uncomment to have chrony discipline the system clock from the NIC's PHC
+  # (set chrony_discipline_clock: true, stop phc2sys, and remove 'local' above).
+  # The PHC keeps TAI, so chrony needs leap second data: leapseclist on chrony 4.6+,
+  # or 'leapsectz right/UTC' on older chrony (needs /usr/share/zoneinfo/right/UTC).
+  refclock PHC /dev/ptp0 refid PHC poll 0 dpoll -2 tai prefer
+  # (leapseclist is already in Debian trixie's /etc/chrony/chrony.conf)
+  #leapseclist /usr/share/zoneinfo/leap-seconds.list
+
+  # GPS module's NMEA time via gpsd, monitor-only ('noselect'): measured for the
+  # chrony dashboard's NMEA chart, never used to set the clock.
+  refclock SHM 0 refid NMEA precision 1e-3 poll 0 filter 3 noselect
+
+  # Uncomment to use PPS source (e.g. GPS PPS to GPIO pin 18)
+  #refclock PPS /dev/pps0 refid PPS lock NMEA poll 3 trust
+
+  # Uncomment to log timing statistics.
+  #log tracking measurements statistics
+
+# Let chrony discipline the system clock (PHC refclock above) instead of phc2sys.
+chrony_discipline_clock: true
+
+# NTP pool servers to compare against (set to '' to remove the pool line).
+chrony_pool: ''
+
+# More NTP sources, one 'server', 'pool' or 'peer' line each (written to
+# /etc/chrony/sources.d/time-pi.sources). All 'noselect': comparison only,
+# GPS disciplines the clock.
+chrony_sources: |
+  server time.apple.com iburst noselect
+  server time.cloudflare.com iburst noselect
+  server time.facebook.com iburst noselect
+  server time.google.com iburst noselect
+  server time.windows.com iburst noselect
+  server tick.usno.navy.mil iburst noselect
+  server tock.usno.navy.mil iburst noselect
+  server time.nist.gov noselect
+
+# Hosts allowed to query chrony for NTP time.
+# See: https://chrony-project.org/doc/3.4/chrony.conf.html#allow
+chrony_allow: "192.168.1.0/24"
+
+# Force i226 eth1 interface to 1 Gbps speed (set in the NetworkManager profile,
+# before link-up; a post-up ethtool renegotiation resets the NIC and kills
+# ts2phc's PPS input). See: https://github.com/geerlingguy/time-pi/issues/2
+i226_force_1gbps: false
+
+# TimeHAT patched igc driver (needed for PPS input / extts on the i226).
+# Pick the zip matching your kernel series: https://github.com/Time-Appliances-Project/TimeHAT
+# Re-applied automatically after a kernel update puts the stock driver back.
+igc_ppsfix_install: true
+igc_ppsfix_zip_url: >-
+  https://github.com/Time-Appliances-Project/TimeHAT/raw/refs/heads/main/intel-igc-ppsfix_rpi5_6.18.66.zip
+igc_dkms_version: 6.18.66-ppsfix.1
+
+# Restart ts2phc if it stops logging PHC offsets (it never re-arms its PPS
+# request after a NIC reset / link flap). Needs ts2phc_logging_level: 6.
+ts2phc_watchdog_enabled: true
+ts2phc_watchdog_max_age: 30   # seconds without an offset line before restart
+ts2phc_watchdog_interval: 30  # seconds between checks
+
+# PTP 4 Linux options.
+ptp4l_version_latest: true  # Install jclark's linuxptp v4 .deb if true
+ptp4l_ptp_iface: eth1
+ptp4l_service_state: started
+ptp4l_service_enabled: true
+ptp4l_clockClass: '6'
+ptp4l_clockAccuracy: '0x21'
+ptp4l_timeTraceable: '1'
+ptp4l_timeSource: '0x20'  # GPS time source (according to IEEE 1588 protocol)
+
+ts2phc_service_state: started
+ts2phc_service_enabled: true
+ts2phc_logging_level: 6
+ts2phc_clock: '/dev/ptp0'
+ts2phc_source: 'nmea'
+# See: https://github.com/geerlingguy/time-pi/issues/14 and 15.
+# TimeHAT V6: GPS PPS is on SDP2 (pin_index 2). The patched igc already
+# delivers rising edges only, and with 'extts_polarity both' ts2phc skips
+# every pulse, so that and 'pulsewidth' are dropped.
+ts2phc_extra_opts: >-
+  --ts2phc.nmea_serialport /dev/gps-ts2phc
+  --ts2phc.pin_index 2
+
+phc2sys_service_state: stopped
+phc2sys_service_enabled: false
+phc2sys_logging_level: 6  # Set to 6 to see sync and frequency updates every 1s (and graph them in time-status)
+phc2sys_clock: 'CLOCK_REALTIME'
+phc2sys_source: '/dev/ptp0'
+phc2sys_extra_opts: '-O -37'  # PHC is TAI, system clock is UTC: offset = -(TAI-UTC)
+
+# chronytop TUI dashboard (https://github.com/geerlingguy/chronytop), latest stable release.
+chronytop_install: true
+# chronytop_version: v0.7.1  # pin a release instead
+
+# Public status page (GNSS, PHC/system offsets, chrony sources). See time-status/README.md.
+time_status_enabled: true
+time_status_port: 80
+time_status_title: "{{ inventory_hostname }}"
+# Also show chrony's tracking values, NTP requests and clients, network throughput and an
+# event log (what the chrony dashboard shows). Leave off if the page is reachable from the internet.
+time_status_detail: true
+# Show the GNSS receiver's position (behind a "Show position" button) on the page. Turned on 2026-12-30.
+time_status_position: true
+time_status_subtitle: "Stratum 1 NTP server, disciplined by GNSS"
+# Optional HTML block below the stats, e.g. how to use a public NTP server.
+time_status_info: ''
+# time_status_info: |
+#   <h2>Use this time server</h2>
+#   <p>Point your NTP client at <code>ntp-01.example.com</code>, e.g. for chrony:
+#   <code>server ntp-01.example.com iburst</code></p>
+
+# chrony tracking dashboard (history charts, sources, NTP load). See chrony-dashboard/README.md.
+# It and the time status page both default to port 80; time status is on 8080 here.
+chrony_dashboard_enabled: false
+chrony_dashboard_port: 80
+
+# Pin the Pi 5 fan at a fixed speed, to steady the oscillator's temperature. See fan-control/README.md.
+# Turning it back off returns the fan to automatic control.
+fan_control_enabled: true
+fan_control_speed: 3  # 0 = off, 1 = 30%, 2 = 50%, 3 = 70%, 4 = 100%
