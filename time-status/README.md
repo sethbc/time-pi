@@ -25,6 +25,20 @@ The GPS pulse light at the top of the page blinks for every pulse as it arrives:
 
 Everything on the page that has an explanation shows a small circled "i" after its label: hover over it, move the keyboard focus to it, or tap it. Labels, table headings and tiles get a sentence or two. Section and chart titles get a fuller panel: what the chart shows, a key to its marks (line, shaded band, event lines, spikes off the scale, gaps), how to read values off it, and where it applies, one line on the present state. The explanations live there instead of in paragraphs on the page.
 
+### The servers combined as chrony would
+
+On this setup chrony only compares against the internet servers (`noselect`), so it never combines them: "Sources combined" stays 0. The chart "Compared to other NTP servers" has a heavier line that shows what chrony would make of them if it followed them, worked out by the status server from chrony's own figures (`chronyc sources` and `sourcestats`) with the steps and default limits of chrony 4.6's `sources.c`:
+
+1. **One estimate per server.** chrony's own, from the regression over that server's recent samples (`sourcestats`' Offset), so one noisy reading does not move it.
+2. **Error bounds.** The estimate plus and minus the server's root distance: half the round trip to its reference clock plus the dispersion, growing with the age of the sample.
+3. **Majority.** The stretch of offsets that the most servers' bounds share; more than half must share it. A server whose bounds neither cover that stretch nor lie inside it is a falseticker and is dropped.
+4. **The one to follow.** The shortest root distance, a higher stratum counting as 1 ms more each.
+5. **Combining.** The others join it unless they are over three times as distant (`combinelimit`) or their frequencies disagree; each counts in proportion to 1 / its root distance.
+
+Not modelled: the memory chrony keeps between updates (it stays with its selected source until another is clearly better, and a source found too distant stays out for a while), and a server that stops answering is left out at once. The bounds are drawn around the estimate, where chrony uses its best single sample.
+
+The value is recorded once a minute, so the line starts when this version is installed. `/api/status` gives the present one as `mix` (`offset`, `sel`, `used`, and `out` with the reason each other server was left out), `/api/history` as `mix`, and the `servers` export as rows named `(combined)`.
+
 The Allan deviation chart does not run along the clock like the others: left to right is an averaging time τ, and the height is how much each oscillator's rate differed from one stretch of that length to the next. It is tagged "All history" because it does not follow the history range, and its hint says how much history it is built from, how long the record has run without a gap, and how much more the next point needs (`adev_info` in `/api/status`). It is computed every 10 minutes from the per-minute mean frequency correction of ts2phc (the NIC oscillator vs GPS) and phc2sys or chrony (the Pi's oscillator vs the PHC) over all stored history (`DASH_RETENTION`). A point at τ needs about 7τ of data, in runs longer than 2τ; gaps of up to 10 minutes (e.g. a restart) are bridged by holding the last frequency, so long τ fills in over weeks. Short τ includes GPS PPS noise and servo action, so the chart also draws an estimated PPS noise floor (√3·σ/τ, from the 24h PHC σ).
 
 "Locked" is about the whole chain, as the status at the top has it. A minute counts as locked when ts2phc reported servo state `s2` for at least half of its samples and the status was "Locked to GNSS" (GNSS fix, PHC and system clock locked, chrony answering) at least half of the times the server looked, which is every 15 seconds. Minutes stored by an older version only had the first test, so the lock percentages and the 30-day strip mix the two until those minutes age out. A day of the strip is drawn faded when less than nine tenths of it is on record. Offset statistics only include samples where the servo was locked.
@@ -74,7 +88,7 @@ With the detail sections on, "Export data" under Settings downloads the stored h
 | --- | --- | --- |
 | `offsets` | clock and 30 s | `clock` (`phc`: PHC vs GPS PPS, `sys`: system clock vs PHC), `samples`, `locked_samples`, then over the locked samples `mean_ns`, `sd_ns`, `min_ns`, `max_ns` (offset) and `freq_ppb` (mean frequency correction) |
 | `minutes` | minute | `locked` (1 or 0), `sats_used`, `sats_seen`, `fix` (gpsd's mode: 2 is a 2D fix, 3 a 3D fix), `temp_c` (SoC temperature) |
-| `servers` | answer from another NTP server | `server`, `offset_s` (its offset in that sample, as chrony reports it) |
+| `servers` | answer from another NTP server | `server`, `offset_s` (its offset in that sample, as chrony reports it). Rows with the server `(combined)` are the servers combined as chrony would, once a minute |
 | `chrony` | 30 s | chrony's tracking values: `sel` (share of polls with a source selected), `combined` (sources combined), `last_s` (last offset, with `last_min_s` and `last_max_s` within the 30 s), `rms_s`, `freq_ppm`, `resid_ppm` (residual frequency), `skew_ppm`, `rdelay_s` and `rdisp_s` (root delay and dispersion), `err_s` (the selected source's estimated error), `nmea_s` and `nmea_sd_s` (NMEA offset and its standard deviation). Then `req_per_s` and `drop_per_s` (NTP requests and drops), `clients` and `active` (seen, and active in the last hour), `rx_bytes_per_s` and `tx_bytes_per_s` (network throughput), `temp_c` (SoC temperature) |
 | `gnss` | Galmon poll (15 minutes) | The broadcast constellation time offsets: `gps_utc_ns`, `gst_utc_ns` (Galileo), `glo_utc_ns` and `bds_utc_ns` vs UTC, `gst_gps_ns` and `glo_gps_ns` vs GPS |
 | `events` | event | `event` (`reboot`, `chrony restart`, `clock step`, `source` or `status`), `detail` |

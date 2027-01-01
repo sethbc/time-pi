@@ -79,6 +79,11 @@ NTP_STATS = os.environ.get("DASH_NTP_STATS", "/run/time-status-ntp/stats.json") 
 NET_IFACES = os.environ.get("DASH_IFACE", "").replace(",", " ").split()  # empty: every interface except lo
 CLIENT_ACTIVE = 3600  # seconds since a client's last request for it to count as active
 RATE_WINDOW = 300     # seconds the live request and throughput rates are averaged over
+# chrony's defaults for choosing and combining sources (chrony.conf(5)); this setup's chrony.conf changes none.
+MAX_DISTANCE, MAX_JITTER = 3.0, 1.0           # maxdistance and maxjitter, in s
+COMBINE_LIMIT, RESELECT_DIST = 3.0, 1e-4      # combinelimit; reselectdist in s
+STRATUM_WEIGHT, MAX_CLOCK_ERROR = 1e-3, 1e-6  # stratumweight in s per stratum; maxclockerror as a fraction
+COMBINED = "(combined)"  # the name the combined offset's history is stored under, beside the servers' own
 GRACE = 90            # seconds after start before a status change is logged as an event
 START = time.time()
 # Where the receiver is stays out of the detail sections unless asked for separately (DASH_POSITION=1).
@@ -99,7 +104,8 @@ STEPPED_RE = re.compile(r"System clock was stepped by (-?\d{1,9}\.\d{1,9}) secon
 SELECTED_RE = re.compile(r"Selected source (\S{1,64})")
 
 lock = threading.Lock()
-live = {"gnss": {}, "sats": [], "servo": {}, "chrony": None, "peers": [], "adev": {}, "galmon": {}, "cirt": None,
+live = {"gnss": {}, "sats": [], "servo": {}, "chrony": None, "peers": [], "mix": None,
+        "adev": {}, "galmon": {}, "cirt": None,
         "adev_info": {}, "detail": None}
 acc = {}  # (bucket start, src) -> servo accumulator for that BUCKET
 # DASH_REFCLOCK state: when chrony took the sample recorded last, and each minute's polls as [locked, all].
@@ -405,7 +411,11 @@ def poll_chrony():
                           "poll": int(r[4]), "reach": r[5][:3],
                           "lastrx": int(r[6]) if r[6].isdigit() else 1 << 31,
                           "offset": finite(r[7]), "meas": finite(r[8]), "err": finite(r[9]),
-                          "sd": finite(st[7]) if st else None})
+                          "sd": finite(st[7]) if st else None,
+                          # chrony's own estimate from its recent samples, and what it is built on
+                          "est": finite(st[6]) if st else None, "np": int(st[1]) if st else 0,
+                          "span": int(st[3]) if st else 0, "rfreq": finite(st[4]) if st else None,
+                          "skew": finite(st[5]) if st else None})
         sel, nmea = next((p for p in peers if p["state"] == "*"), None), stats.get("NMEA")
         track.update(sel=float(bool(sel)), combined=float(sum(1 for p in peers if p["state"] == "+")),
                      err=sel["err"] if sel else None, ref=sel["name"] if sel else None,
@@ -415,6 +425,100 @@ def poll_chrony():
         log(f"chronyc: {e}")
         return None, [], None
     return tracking, peers, track
+
+
+def candidates(peers):
+    """The NTP servers chrony could select, each with its root distance, and why it could not select the others."""
+    ok, out = [], {}
+    for p in peers:
+        if p["mode"] != "^":
+            continue
+        if p["reach"] == "0":
+            out[p["name"]] = "not answering"
+        elif p["est"] is None or p["err"] is None or p["np"] < 3 or not 0 < p["stratum"] < 16:
+            out[p["name"]] = "too few samples"  # the regression needs three
+        else:
+            # Root distance: half the round trip to the primary clock plus its dispersion, growing with the age of
+            # the sample, and faster once the last sample is older than all of them span.
+            last = p["lastrx"]
+            dist = max(1e-9, p["err"] + (p["skew"] or 0) * 1e-6 * last + MAX_CLOCK_ERROR * max(0, last - p["span"]))
+            if dist > MAX_DISTANCE:
+                out[p["name"]] = "too distant"
+            elif (p["sd"] or 0) > MAX_JITTER:
+                out[p["name"]] = "too jittery"
+            else:
+                ok.append((p, dist))
+    return ok, out
+
+
+def agreeing(ok):
+    """Those of the candidates whose error bounds agree with most of the others'; none without a majority.
+
+    The stretch of offsets that the most servers' bounds share is found first, and more than half must share it.
+    A server whose bounds neither cover that stretch nor lie inside it is a falseticker.
+    """
+    ends = sorted([(p["est"] - d, -1) for p, d in ok] + [(p["est"] + d, 1) for p, d in ok])
+    depth = best = 0
+    lo = hi = 0.0
+    for x, tag in ends:
+        if tag < 0:
+            depth += 1
+            if depth > best:
+                best, lo = depth, x
+        else:
+            if depth == best:
+                hi = x
+            depth -= 1
+    if best <= len(ok) // 2:
+        return []
+    return [(p, d) for p, d in ok if (p["est"] - d <= lo and p["est"] + d >= hi) or
+            (p["est"] - d >= lo and p["est"] + d <= hi)]
+
+
+def combine(peers):
+    """The NTP servers put together the way chrony would if it followed them.
+
+    chrony is told only to compare against these servers (`noselect`), so it never does this itself. The steps and
+    the numbers are those of SRC_SelectSource and combine_sources in chrony 4.6's sources.c, fed with what `sources`
+    and `sourcestats` report. Each server's offset is chrony's own estimate, from the regression over its recent
+    samples, and not a single reading.
+
+    Not modelled: the memory chrony keeps between updates (it stays with the selected source until another is
+    clearly better, and a source found too distant stays out for a while), and a server that has stopped answering
+    is left out at once. The error bounds are drawn around the estimate, where chrony uses its best single sample.
+
+    Returns {"offset": s or None, "sel": the source it would follow, "used": [names], "out": {name: why left out}}.
+    """
+    ok, out = candidates(peers)
+    good = agreeing(ok) if ok else []
+    out.update({p["name"]: "falseticker" if good else "no majority" for p, _ in ok if all(p is not g for g, _ in good)})
+    res = {"offset": None, "sel": None, "used": [], "out": out}
+    if not good:
+        return res
+    # The one it would follow: the shortest distance, a higher stratum counting as 1 ms more each.
+    floor = min(p["stratum"] for p, _ in good)
+    sel, sel_d = min(good, key=lambda g: g[1] + (g[0]["stratum"] - floor) * STRATUM_WEIGHT)
+    # The others join it unless they are over three times as distant or their frequencies disagree. Each counts
+    # in proportion to 1 / its distance.
+    total = weight = 0.0
+    for p, d in good:
+        apart = abs((sel["rfreq"] or 0) - (p["rfreq"] or 0)) * 1e-6
+        if p is not sel and (d > COMBINE_LIMIT * (sel_d + RESELECT_DIST) or apart > COMBINE_LIMIT * (
+                ((sel["skew"] or 0) + (p["skew"] or 0)) * 1e-6 + MAX_CLOCK_ERROR)):
+            out[p["name"]] = "too distant to combine"
+            continue
+        total += p["est"] / d
+        weight += 1 / d
+        res["used"].append(p["name"])
+    res.update(offset=total / weight, sel=sel["name"])
+    return res
+
+
+def public_mix(mix, names):
+    """The combined offset as the API gives it: with the names the page shows, never an address."""
+    return mix and {"offset": mix["offset"], "sel": names.get(mix["sel"]),
+                    "used": [names[n] for n in mix["used"] if n in names],
+                    "out": {names[n]: why for n, why in mix["out"].items() if n in names}}
 
 
 def admin_chronyc(*args):
@@ -810,7 +914,7 @@ def record_refclock(peers, freq_ppm, now):
 
 
 def poller():
-    last_prune, last_minute = 0, int(time.time()) // 60
+    last_prune, last_minute, last_mix = 0, int(time.time()) // 60, 0
     while True:
         try:
             tracking, peers, track = poll_chrony()
@@ -818,10 +922,14 @@ def poller():
             (record_refclock if REFCLOCK else record_phc_refclock)(peers, track and track["freq"], now)
             new = [(int(now - p["lastrx"]), p["name"], p["meas"]) for p in peers  # the reading itself, as measured
                    if p["mode"] == "^" and p["lastrx"] < POLL and p["reach"] != "0" and p["meas"] is not None]
+            mix = combine(peers)
+            if mix["offset"] is not None and now - last_mix >= 60:  # once a minute is as fast as it changes
+                new.append((int(now), COMBINED, mix["offset"]))
+                last_mix = now
             if new:
                 db_exec("INSERT INTO peers VALUES (?,?,?)", new, many=True)
             with lock:
-                live.update(chrony=tracking, peers=peers)
+                live.update(chrony=tracking, peers=peers, mix=mix)
             status = api_status()
             if now - START > GRACE:  # the first polls after a start can come before any servo line has been read
                 seen = polls.setdefault(int(now) // 60, [0, 0])
@@ -1019,7 +1127,8 @@ def public_peer(peer, names):
     shifted for every correction made to the clock since, is not a measurement; the detail sections give that as
     `adj`, with how long ago the source last answered.
     """
-    out = {k: v for k, v in peer.items() if k not in ("addr", "lastrx", "meas")}
+    out = {k: v for k, v in peer.items()
+           if k not in ("addr", "lastrx", "meas", "est", "np", "span", "rfreq", "skew")}
     out["name"] = names[peer["name"]]
     if peer["mode"] == "^" and peer["meas"] is not None:
         out["offset"] = peer["meas"]
@@ -1072,7 +1181,7 @@ def api_status():
                      "via": v["via"]} for k, v in live["servo"].items()}
         gnss = gnss_summary()
         sats = [{"g": s["g"], "ss": s["ss"], "u": s["u"]} for s in live["sats"]] if gnss["seen"] or gnss["used"] else []
-        chrony, peers, adev = live["chrony"], live["peers"], live["adev"]
+        chrony, peers, adev, mix = live["chrony"], live["peers"], live["adev"], live["mix"]
         gnss_age = now - live["gnss"].get("ts", 0)
         galmon = live["galmon"] if now - live["galmon"].get("ts", 0) < 3 * GALMON_EVERY else None
     names = display_names(peers)
@@ -1093,7 +1202,7 @@ def api_status():
                             "locked": sys_clk["state"] == 2})
     status = headline(chrony, phc, sys_clk, gnss)
     return {"status": status[0], "status_text": status[1], "servo": servo, "gnss": gnss, "sats": sats,
-            "chrony": chrony, "peers": peers, "sources": sources, "temp": read_temp(),
+            "chrony": chrony, "peers": peers, "mix": public_mix(mix, names), "sources": sources, "temp": read_temp(),
             **({"refclock": REFCLOCK} if REFCLOCK else {}),  # no key at all when unset, so that output is unchanged
             "stats": cached("stats", window_stats), "adev": adev, "adev_info": live["adev_info"], "galmon": galmon,
             "cirt": live["cirt"], "now": time.time(), "pulse": bool(PULSE_STREAMS) and not REFCLOCK,
@@ -1131,6 +1240,9 @@ def api_history(span):
         out["peers"][shown] = [list(r) for r in carry_in(rows, db_exec(
             "SELECT ts, offset FROM peers WHERE name=? AND ts<? AND ts>=? ORDER BY ts DESC LIMIT 1",
             (name, since, since - 2400)))]
+    out["mix"] = [list(r) for r in db_exec(  # the servers combined chrony's way, recorded once a minute
+        "SELECT ts/?*? AS b, AVG(offset) FROM peers WHERE name=? AND ts>=? GROUP BY b ORDER BY b",
+        (step, step, COMBINED, since))]
     rows = db_exec("SELECT ts/?*? AS b, AVG(gps_utc), AVG(gst_utc), AVG(glo_utc), AVG(bds_utc), AVG(gst_gps), "
                    "AVG(glo_gps) FROM galmon WHERE ts>=? GROUP BY b ORDER BY b", (step, step, since))
     rows = carry_in(rows, db_exec("SELECT ts, gps_utc, gst_utc, glo_utc, bds_utc, gst_gps, glo_gps FROM galmon "
